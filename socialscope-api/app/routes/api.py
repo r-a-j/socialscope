@@ -28,6 +28,7 @@ from app.services.comfyui_client import (
 )
 from app.services.demo_fixtures import DEMO_FIXTURES
 from app.services.gemini_service import (
+    GeminiImageQuotaUnavailableError,
     build_heuristic_extraction,
     extract_product_with_gemini,
     generate_studio_image_with_gemini,
@@ -164,7 +165,7 @@ async def extract_listing(
 
     if settings.has_gemini:
         try:
-            product = await extract_product_with_gemini(
+            product, model_used = await extract_product_with_gemini(
                 caption=req.caption,
                 image_bytes=image_bytes,
                 image_mime=image_mime,
@@ -172,6 +173,7 @@ async def extract_listing(
                 settings=settings,
             )
             validations = evaluate_marketplaces(product, req.brand_dna, req.marketplaces, settings)
+            warnings.append(f"Extracted with live Gemini multimodal engine ({model_used}).")
             return ExtractResponse(
                 provider="gemini",
                 product=product,
@@ -267,10 +269,10 @@ async def generate_studio_asset(
         else:
             notes.append("Headless ComfyUI worker is offline; falling back gracefully.")
 
-    # 2. Gemini 2.5 Flash Image serverless cloud engine (default on Vercel)
+    # 2. Gemini Nano Banana 2 serverless cloud image engine (requires Tier 1 billing)
     if rendered_bytes is None and req.engine in {"auto", "gemini"} and settings.has_gemini:
         try:
-            rendered_bytes = await generate_studio_image_with_gemini(
+            rendered_bytes, img_model_used = await generate_studio_image_with_gemini(
                 product_bytes=product_bytes,
                 style_reference_bytes=style_bytes,
                 mode=req.mode,
@@ -281,7 +283,11 @@ async def generate_studio_asset(
                 settings=settings,
             )
             engine_used = "gemini"
-            notes.append(f"Rendered serverlessly with {settings.gemini_image_model}.")
+            notes.append(f"Rendered serverlessly with {img_model_used}.")
+        except GeminiImageQuotaUnavailableError as exc:
+            notes.append(
+                f"{exc} Connect local RTX 3070 ComfyUI worker or enable Google AI Pro Tier 1 billing for cloud renders; using local studio processor."
+            )
         except Exception as exc:  # noqa: BLE001
             notes.append(f"Gemini image generation fallback ({type(exc).__name__}); using local studio processor.")
 

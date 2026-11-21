@@ -13,6 +13,10 @@ from app.config import Settings
 from app.models.listing import BrandDNA, CanonicalProduct, StudioWorkflowMode
 
 
+class GeminiImageQuotaUnavailableError(RuntimeError):
+    """Raised when the configured API key has 0/0 quota for Gemini image generation (Free Tier)."""
+
+
 def _extract_json_block(raw_text: str) -> dict[str, Any]:
     text = raw_text.strip()
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
@@ -28,8 +32,8 @@ async def extract_product_with_gemini(
     image_mime: str,
     brand_dna: BrandDNA,
     settings: Settings,
-) -> CanonicalProduct:
-    """Use official google-genai SDK to extract CanonicalProduct + per-field confidences."""
+) -> tuple[CanonicalProduct, str]:
+    """Use official google-genai SDK with automatic model waterfall across Flash-Lite & Flash."""
     from google import genai
     from google.genai import types
 
@@ -66,17 +70,33 @@ async def extract_product_with_gemini(
     if image_bytes:
         parts.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime))
 
-    response = client.models.generate_content(
-        model=settings.gemini_text_model,
-        contents=parts,
-        config=types.GenerateContentConfig(
-            temperature=0.2,
-            response_mime_type="application/json",
-        ),
-    )
+    last_exc: Exception | None = None
+    response = None
+    model_used = settings.gemini_text_model
+    for candidate_model in settings.text_model_chain:
+        try:
+            response = client.models.generate_content(
+                model=candidate_model,
+                contents=parts,
+                config=types.GenerateContentConfig(
+                    temperature=0.2,
+                    response_mime_type="application/json",
+                ),
+            )
+            if response and (response.text or "").strip():
+                model_used = candidate_model
+                break
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            continue
+
+    if response is None or not (response.text or "").strip():
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("Gemini extraction returned empty response across all fallback models.")
 
     data = _extract_json_block(response.text or "{}")
-    return CanonicalProduct(
+    product = CanonicalProduct(
         source_type="upload",
         source_caption=caption,
         title=str(data.get("title") or "").strip(),
@@ -99,6 +119,7 @@ async def extract_product_with_gemini(
             if isinstance(v, (int, float))
         },
     )
+    return product, model_used
 
 
 def build_heuristic_extraction(
@@ -185,8 +206,8 @@ async def generate_studio_image_with_gemini(
     aspect_ratio: str,
     brand_dna: BrandDNA,
     settings: Settings,
-) -> bytes:
-    """Serverless product photography & Ad-Style Transfer via gemini-2.5-flash-image."""
+) -> tuple[bytes, str]:
+    """Serverless product photography & Ad-Style Transfer via Nano Banana 2 / Gemini image cascade."""
     from google import genai
     from google.genai import types
 
@@ -225,19 +246,35 @@ async def generate_studio_image_with_gemini(
         )
 
     contents.append(prompt)
-    response = client.models.generate_content(
-        model=settings.gemini_image_model,
-        contents=contents,
-        config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
-    )
+    last_exc: Exception | None = None
+    saw_quota_zero = False
 
-    for candidate in response.candidates or []:
-        for part in candidate.content.parts or []:
-            if getattr(part, "inline_data", None) and part.inline_data.data:
-                raw_out = part.inline_data.data
-                with Image.open(io.BytesIO(raw_out)) as im:
-                    buf = io.BytesIO()
-                    im.convert("RGB").save(buf, format="WEBP", quality=92, method=6)
-                    return buf.getvalue()
+    for candidate_model in settings.image_model_chain:
+        try:
+            response = client.models.generate_content(
+                model=candidate_model,
+                contents=contents,
+                config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+            )
+            for candidate in response.candidates or []:
+                for part in candidate.content.parts or []:
+                    if getattr(part, "inline_data", None) and part.inline_data.data:
+                        raw_out = part.inline_data.data
+                        with Image.open(io.BytesIO(raw_out)) as im:
+                            buf = io.BytesIO()
+                            im.convert("RGB").save(buf, format="WEBP", quality=92, method=6)
+                            return buf.getvalue(), candidate_model
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            msg = str(exc)
+            if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower():
+                saw_quota_zero = True
+            continue
 
+    if saw_quota_zero:
+        raise GeminiImageQuotaUnavailableError(
+            "Gemini image models require Tier 1 billing (Free Tier image quota is 0/0)."
+        )
+    if last_exc is not None:
+        raise last_exc
     raise RuntimeError("Gemini image model returned no image bytes.")

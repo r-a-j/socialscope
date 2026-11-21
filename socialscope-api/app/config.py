@@ -21,8 +21,14 @@ class Settings(BaseSettings):
 
     # Google Gemini (official google-genai SDK)
     gemini_api_key: str = Field(default="")
-    gemini_text_model: str = Field(default="gemini-2.5-flash")
-    gemini_image_model: str = Field(default="gemini-2.5-flash-image")
+    gemini_text_model: str = Field(default="gemini-3.5-flash-lite")
+    gemini_text_fallback_models: str = Field(
+        default="gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-2.5-flash"
+    )
+    gemini_image_model: str = Field(default="gemini-3.1-flash-image")
+    gemini_image_fallback_models: str = Field(
+        default="gemini-3.1-flash-lite-image,gemini-2.5-flash-image"
+    )
 
     # Headless ComfyUI Worker
     comfyui_base_url: str = Field(default="http://127.0.0.1:8188")
@@ -49,6 +55,16 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def text_model_chain(self) -> list[str]:
+        candidates = [self.gemini_text_model, *self.gemini_text_fallback_models.split(",")]
+        return list(dict.fromkeys(m.strip() for m in candidates if m.strip()))
+
+    @property
+    def image_model_chain(self) -> list[str]:
+        candidates = [self.gemini_image_model, *self.gemini_image_fallback_models.split(",")]
+        return list(dict.fromkeys(m.strip() for m in candidates if m.strip()))
 
     @property
     def has_gemini(self) -> bool:

@@ -165,13 +165,23 @@
               </span>
             </div>
             <div class="engine-row">
-              <span>Google Gemini ({{ h.engines.gemini_image_model }})</span>
+              <span>Gemini Vision Extractor ({{ h.engines.gemini_text_model }})</span>
               <span
                 class="ss-pill"
                 [class.ss-pill--verified]="h.engines.gemini_configured"
                 [class.ss-pill--review]="!h.engines.gemini_configured"
               >
                 {{ h.engines.gemini_configured ? 'Connected' : 'Set GEMINI_API_KEY' }}
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>Gemini Studio Image ({{ h.engines.gemini_image_model }})</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.gemini_configured"
+                [class.ss-pill--review]="!h.engines.gemini_configured"
+              >
+                {{ h.engines.gemini_configured ? 'Key Ready (Tier 1)' : 'Set GEMINI_API_KEY' }}
               </span>
             </div>
             <div class="engine-row">
