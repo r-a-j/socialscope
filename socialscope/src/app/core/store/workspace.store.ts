@@ -284,6 +284,41 @@ export const WorkspaceStore = signalStore(
           patchState(store, { validations: res.validations });
         },
 
+        async resumeDraft(draft: DraftListingDocType): Promise<void> {
+          const product = JSON.parse(draft.product_json) as CanonicalProduct;
+          const srcUrl = draft.source_image_data_url || '';
+          const base64 = srcUrl.includes(',') ? (srcUrl.split(',')[1] ?? '') : '';
+          patchState(store, {
+            activeProduct: product,
+            sourceImageDataUrl: srcUrl,
+            sourceImageBase64: base64,
+            sourceImageMime: srcUrl.startsWith('data:image/png')
+              ? 'image/png'
+              : srcUrl.startsWith('data:image/jpeg')
+                ? 'image/jpeg'
+                : 'image/webp',
+            studioResult: null,
+          });
+          const res = await api.validateMarketplaces({
+            product,
+            brand_dna: brandStore.dna(),
+            marketplaces: ['amazon', 'shopify', 'ebay', 'etsy'],
+          });
+          patchState(store, { validations: res.validations });
+        },
+
+        async deleteDraft(id: string): Promise<void> {
+          try {
+            const db = await dbService.getDatabase();
+            const doc = await db.drafts.findOne(id).exec();
+            if (doc) {
+              await doc.remove();
+            }
+          } catch (err) {
+            console.warn('[WorkspaceStore] RxDB draft delete skipped:', err);
+          }
+        },
+
         async generateStudioCreative(params: {
           mode: StudioWorkflowMode;
           engine: StudioEnginePreference;

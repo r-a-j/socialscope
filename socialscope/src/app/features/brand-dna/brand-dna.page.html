@@ -86,8 +86,8 @@
 
       <div class="palette-strip">
         <div class="swatch-tile">
-          <span class="swatch-tile__box" style="background: #0F0E0D"></span>
-          <span class="font-mono">#0F0E0D</span>
+          <span class="swatch-tile__box" [style.background]="dna.canvas_color"></span>
+          <span class="font-mono">{{ dna.canvas_color }}</span>
           <span class="swatch-tile__name">Obsidian</span>
         </div>
         <div class="swatch-tile">
@@ -96,18 +96,18 @@
           <span class="swatch-tile__name">Warm Basalt</span>
         </div>
         <div class="swatch-tile">
-          <span class="swatch-tile__box" style="background: #FAF7F2"></span>
-          <span class="font-mono">#FAF7F2</span>
+          <span class="swatch-tile__box" [style.background]="dna.light_color"></span>
+          <span class="font-mono">{{ dna.light_color }}</span>
           <span class="swatch-tile__name">Gallery Paper</span>
         </div>
         <div class="swatch-tile">
-          <span class="swatch-tile__box" style="background: #D97757"></span>
-          <span class="font-mono">#D97757</span>
+          <span class="swatch-tile__box" [style.background]="dna.primary_color"></span>
+          <span class="font-mono">{{ dna.primary_color }}</span>
           <span class="swatch-tile__name">Terracotta</span>
         </div>
         <div class="swatch-tile">
-          <span class="swatch-tile__box" style="background: #D8C3A5"></span>
-          <span class="font-mono">#D8C3A5</span>
+          <span class="swatch-tile__box" [style.background]="dna.secondary_color"></span>
+          <span class="font-mono">{{ dna.secondary_color }}</span>
           <span class="swatch-tile__name">Sandstone</span>
         </div>
       </div>

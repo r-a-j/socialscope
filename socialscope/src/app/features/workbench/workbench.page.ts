@@ -45,7 +45,7 @@ export class WorkbenchPage {
 
   getDisplayValue(field: ListingField): string {
     if (Array.isArray(field.value)) {
-      return field.value.join('\n');
+      return field.key === 'tags' ? field.value.join(', ') : field.value.join('\n');
     }
     if (field.value === null || field.value === undefined) {
       return '';

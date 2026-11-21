@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { DraftListingDocType } from '../../core/database/schemas/draft-listing.schema';
 import { DemoInstagramPost, SafetyScanResult } from '../../core/models/studio.models';
 import { ImageNormalizerService } from '../../core/services/image-normalizer.service';
 import { ImageSafetyService } from '../../core/services/image-safety.service';
@@ -29,7 +30,9 @@ export class IntakePage {
   readonly styleMeta = signal<string>('');
 
   async onProductSelected(event: Event): Promise<void> {
-    const file = (event.target as HTMLInputElement).files?.[0];
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     this.errorBanner.set(null);
 
@@ -49,7 +52,9 @@ export class IntakePage {
   }
 
   async onStyleSelected(event: Event): Promise<void> {
-    const file = (event.target as HTMLInputElement).files?.[0];
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
     this.errorBanner.set(null);
 
@@ -104,6 +109,23 @@ export class IntakePage {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  async openSavedDraft(draft: DraftListingDocType, targetRoute: '/listings' | '/studio'): Promise<void> {
+    this.busy.set(true);
+    this.errorBanner.set(null);
+    try {
+      await this.workspace.resumeDraft(draft);
+      await this.router.navigate([targetRoute]);
+    } catch (err: unknown) {
+      this.errorBanner.set(this.formatError(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async removeSavedDraft(id: string): Promise<void> {
+    await this.workspace.deleteDraft(id);
   }
 
   private formatError(err: unknown): string {

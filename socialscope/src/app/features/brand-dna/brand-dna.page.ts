@@ -19,6 +19,7 @@ export class BrandDnaPage {
   readonly safety = inject(ImageSafetyService);
 
   readonly savedNotice = signal('');
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   updateField<K extends keyof BrandDNA>(key: K, value: BrandDNA[K]): void {
     this.brand.patchDnaField(key, value);
@@ -27,18 +28,27 @@ export class BrandDnaPage {
   async saveDna(): Promise<void> {
     await this.brand.saveDna();
     await this.workspace.revalidateCurrent();
-    this.savedNotice.set('Brand DNA persisted reactively in RxDB (Dexie storage).');
-    setTimeout(() => this.savedNotice.set(''), 3000);
+    this.flashNotice('Brand DNA persisted reactively in RxDB (Dexie storage).');
   }
 
   async resetOfficialBrandBook(): Promise<void> {
     await this.brand.resetDefaults();
     await this.workspace.revalidateCurrent();
-    this.savedNotice.set('Restored official Gallery Terracotta & Ink Brand Book defaults.');
-    setTimeout(() => this.savedNotice.set(''), 3000);
+    this.flashNotice('Restored official Gallery Terracotta & Ink Brand Book defaults.');
   }
 
   refreshHealth(): void {
     void this.workspace.fetchHealth();
+  }
+
+  private flashNotice(message: string): void {
+    if (this.noticeTimer) {
+      clearTimeout(this.noticeTimer);
+    }
+    this.savedNotice.set(message);
+    this.noticeTimer = setTimeout(() => {
+      this.savedNotice.set('');
+      this.noticeTimer = null;
+    }, 3000);
   }
 }

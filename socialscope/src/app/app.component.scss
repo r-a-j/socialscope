@@ -1,15 +1,17 @@
 .shell {
   display: grid;
   grid-template-columns: 268px minmax(0, 1fr);
-  min-height: 100dvh;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   background: var(--ss-canvas);
   color: var(--ss-ink);
 }
 
 .rail {
-  position: sticky;
-  top: 0;
-  height: 100dvh;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -194,12 +196,26 @@
 .stage {
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.stage__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ss-border-strong) transparent;
 }
 
 .stage__body {
-  flex: 1;
-  padding: 2rem 2.25rem 3rem;
+  padding: 2rem 2.25rem 3.5rem;
   max-width: 1360px;
   width: 100%;
   margin: 0 auto;
@@ -208,6 +224,16 @@
 .mobile-bar,
 .mobile-tabs {
   display: none;
+}
+
+@media (max-width: 1180px) and (min-width: 921px) {
+  .shell {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+
+  .stage__body {
+    padding: 1.5rem 1.4rem 3rem;
+  }
 }
 
 @media (max-width: 920px) {
@@ -220,13 +246,12 @@
   }
 
   .mobile-bar {
-    position: sticky;
-    top: 0;
+    flex-shrink: 0;
     z-index: 30;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.75rem 1rem;
+    padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
     background: var(--ss-surface);
     border-bottom: 1px solid var(--ss-border);
   }
@@ -270,17 +295,15 @@
     color: var(--ss-ink);
     font-size: 0.74rem;
     font-weight: 600;
+    cursor: pointer;
   }
 
   .stage__body {
-    padding: 1.2rem 1rem 5.5rem;
+    padding: 1.2rem 1rem 2rem;
   }
 
   .mobile-tabs {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    flex-shrink: 0;
     z-index: 40;
     display: grid;
     grid-template-columns: repeat(4, 1fr);

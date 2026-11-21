@@ -176,4 +176,60 @@
       </div>
     </div>
   </div>
+
+  @if (workspace.savedDrafts().length) {
+    <div class="ss-card intake-panel drafts-panel">
+      <div class="panel-head">
+        <div>
+          <span class="ss-eyebrow">03 · Local-First RxDB 17 Persistence</span>
+          <h2 class="panel-title">Recent Saved Drafts</h2>
+        </div>
+        <span class="ss-pill ss-pill--verified">
+          {{ workspace.savedDrafts().length }}
+          {{ workspace.savedDrafts().length === 1 ? 'Draft' : 'Drafts' }} Cached
+        </span>
+      </div>
+
+      <div class="drafts-grid">
+        @for (draft of workspace.savedDrafts(); track draft.id) {
+          <article class="draft-card">
+            @if (draft.hero_image_data_url || draft.source_image_data_url; as thumb) {
+              <img [src]="thumb" [alt]="draft.title" class="draft-card__img" />
+            } @else {
+              <div class="draft-card__placeholder font-mono">{{ draft.category }}</div>
+            }
+            <div class="draft-card__body">
+              <span class="draft-card__cat font-mono">{{ draft.category }}</span>
+              <h3 class="draft-card__title">{{ draft.title }}</h3>
+              <div class="draft-card__actions">
+                <button
+                  type="button"
+                  class="ss-btn ss-btn--primary ss-btn--sm"
+                  [disabled]="busy()"
+                  (click)="openSavedDraft(draft, '/listings')"
+                >
+                  Resume
+                </button>
+                <button
+                  type="button"
+                  class="ss-btn ss-btn--sm"
+                  [disabled]="busy()"
+                  (click)="openSavedDraft(draft, '/studio')"
+                >
+                  Studio
+                </button>
+                <button
+                  type="button"
+                  class="clear-link"
+                  (click)="removeSavedDraft(draft.id)"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    </div>
+  }
 </section>
