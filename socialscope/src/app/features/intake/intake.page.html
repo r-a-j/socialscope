@@ -1,0 +1,179 @@
+<section class="intake">
+  <header class="intake__header">
+    <div>
+      <span class="ss-eyebrow">Official Intake · Zero Scraping</span>
+      <h1 class="intake__title">Snap once. <em>Sell everywhere.</em></h1>
+      <p class="intake__sub">
+        Start from an official Instagram Business post or drop a product photo and reference ad screenshot.
+        Every image is screened locally on-device with MobileNetV2 ONNX before anything leaves your device.
+      </p>
+    </div>
+
+    <div class="intake__pills">
+      <span class="ss-pill ss-pill--accent">Amazon · Shopify · eBay · Etsy</span>
+      <span class="ss-pill ss-pill--verified">
+        {{ safety.modelReady() ? 'ONNX Shield Ready' : 'Pre-Flight Guard' }}
+      </span>
+    </div>
+  </header>
+
+  @if (errorBanner(); as msg) {
+    <div class="alert-banner" role="alert">
+      <strong>Safety / Validation Notice:</strong> {{ msg }}
+    </div>
+  }
+
+  <div class="intake__grid">
+    <!-- Left: Direct Photo + Reference Ad Style Upload -->
+    <div class="ss-card intake-panel">
+      <div class="panel-head">
+        <div>
+          <span class="ss-eyebrow">01 · Direct Capture &amp; Ad Style</span>
+          <h2 class="panel-title">Product Photo &amp; Reference Ad</h2>
+        </div>
+        <span class="ss-pill ss-pill--verified">Local ONNX Gate</span>
+      </div>
+
+      <div class="drop-grid">
+        <!-- Product Dropzone -->
+        <label class="dropzone" [class.dropzone--filled]="!!api.sourceImageDataUrl()">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            (change)="onProductSelected($event)"
+          />
+          @if (api.sourceImageDataUrl(); as preview) {
+            <img [src]="preview" alt="Uploaded product preview" class="dropzone__img" />
+            <div class="dropzone__overlay">
+              <span class="ss-pill ss-pill--verified">
+                ONNX Safe @if (productScan()?.durationMs) { · {{ productScan()?.durationMs }} ms }
+              </span>
+              <span class="dropzone__meta">{{ productMeta() || 'Ready for Studio' }}</span>
+            </div>
+          } @else {
+            <div class="dropzone__empty">
+              <span class="dropzone__badge">Required</span>
+              <strong class="dropzone__label">1. Product Photo</strong>
+              <span class="dropzone__hint">Click or tap to upload a smartphone or studio shot</span>
+            </div>
+          }
+        </label>
+
+        <!-- Reference Ad Style Dropzone -->
+        <div class="dropzone-wrap">
+          <label class="dropzone" [class.dropzone--filled]="!!api.styleRefDataUrl()">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              (change)="onStyleSelected($event)"
+            />
+            @if (api.styleRefDataUrl(); as refImg) {
+              <img [src]="refImg" alt="Reference ad style preview" class="dropzone__img" />
+              <div class="dropzone__overlay">
+                <span class="ss-pill ss-pill--accent">
+                  Style Locked @if (styleScan()?.durationMs) { · {{ styleScan()?.durationMs }} ms }
+                </span>
+                <span class="dropzone__meta">{{ styleMeta() }}</span>
+              </div>
+            } @else {
+              <div class="dropzone__empty">
+                <span class="dropzone__badge dropzone__badge--opt">Optional</span>
+                <strong class="dropzone__label">2. Reference Ad Style</strong>
+                <span class="dropzone__hint">Drop any ad screenshot to emulate its lighting &amp; mood</span>
+              </div>
+            }
+          </label>
+          @if (api.styleRefDataUrl()) {
+            <button type="button" class="clear-link" (click)="clearStyleRef()">Remove style reference</button>
+          }
+        </div>
+      </div>
+
+      <div class="field-block">
+        <label class="field-label" for="captionInput">Product Caption or Notes</label>
+        <textarea
+          id="captionInput"
+          class="ss-textarea"
+          [ngModel]="caption()"
+          (ngModelChange)="caption.set($event)"
+          placeholder="Paste your Instagram caption or describe material, size, price, and craft story..."
+        ></textarea>
+      </div>
+
+      <div class="action-row">
+        <button
+          type="button"
+          class="ss-btn ss-btn--primary"
+          [disabled]="busy()"
+          (click)="launchFromUpload('/listings')"
+        >
+          {{ busy() ? 'Extracting & Validating...' : 'Extract 4-Marketplace Listing' }}
+        </button>
+        <button
+          type="button"
+          class="ss-btn"
+          [disabled]="busy() || !api.sourceImageBase64()"
+          (click)="launchFromUpload('/studio')"
+        >
+          Open Visual Ad Studio
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Official Instagram Business Feed / Sandbox Fixtures -->
+    <div class="ss-card intake-panel">
+      <div class="panel-head">
+        <div>
+          <span class="ss-eyebrow">02 · Meta Instagram Graph API</span>
+          <h2 class="panel-title">Instagram Business Feed</h2>
+        </div>
+        <span class="ss-pill">
+          {{ api.health()?.engines?.instagram_graph_connected ? 'Live Graph API' : 'Sandbox Studio' }}
+        </span>
+      </div>
+
+      <p class="panel-desc">
+        Pick any authorized Instagram Business post below to auto-extract structured fields across
+        Amazon SP-API, Shopify, eBay, and Etsy, or open straight into the Visual Ad Studio.
+      </p>
+
+      <div class="feed-list">
+        @for (post of api.demoPosts(); track post.id) {
+          <article class="feed-card">
+            @if (post.preview_data_url || post.media_url; as imgSrc) {
+              <img [src]="imgSrc" [alt]="post.title || 'Instagram post'" class="feed-card__img" />
+            }
+            <div class="feed-card__body">
+              <div class="feed-card__meta">
+                <span class="feed-card__handle">{{ post.instagram_handle }}</span>
+                <span class="feed-card__time">{{ post.posted_at }}</span>
+              </div>
+              <h3 class="feed-card__title">{{ post.title || 'Instagram Product Post' }}</h3>
+              <p class="feed-card__caption">{{ post.caption }}</p>
+              <div class="feed-card__actions">
+                <button
+                  type="button"
+                  class="ss-btn ss-btn--primary ss-btn--sm"
+                  [disabled]="busy()"
+                  (click)="loadDemoPost(post, '/listings')"
+                >
+                  Review 4 Marketplaces
+                </button>
+                <button
+                  type="button"
+                  class="ss-btn ss-btn--sm"
+                  [disabled]="busy()"
+                  (click)="loadDemoPost(post, '/studio')"
+                >
+                  Open in Studio
+                </button>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    </div>
+  </div>
+</section>

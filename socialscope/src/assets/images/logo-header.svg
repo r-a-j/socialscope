@@ -1,0 +1,16 @@
+<svg width="208" height="47" viewBox="0 0 208 47" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Drop-in 208x47 horizontal wordmark (exact CineScope header proportions) -->
+  <rect x="1.5" y="3.5" width="40" height="40" rx="10" fill="#1B1917" stroke="#D97757" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Viewfinder corners -->
+  <path d="M9 15V11.5C9 10.67 9.67 10 10.5 10H14" stroke="#D97757" stroke-width="2" stroke-linecap="round"/>
+  <path d="M29 10H32.5C33.33 10 34 10.67 34 11.5V15" stroke="#D97757" stroke-width="2" stroke-linecap="round"/>
+  <path d="M34 32V35.5C34 36.33 33.33 37 32.5 37H29" stroke="#D97757" stroke-width="2" stroke-linecap="round"/>
+  <path d="M14 37H10.5C9.67 37 9 36.33 9 35.5V32" stroke="#D97757" stroke-width="2" stroke-linecap="round"/>
+  <!-- Commerce Price Tag -->
+  <path d="M15.5 16H22.2L30.2 24L23.5 30.7L15.5 22.7V16Z" stroke="#FAF7F2" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="19.3" cy="19.8" r="1.7" fill="#D97757"/>
+  <!-- Playfair Editorial Wordmark -->
+  <text x="53" y="31" fill="currentColor" font-family="'Playfair Display', Georgia, serif" font-size="23" font-weight="600" letter-spacing="0.3">Social</text>
+  <text x="123" y="31" fill="#D97757" font-family="'Playfair Display', Georgia, serif" font-size="23" font-weight="600" letter-spacing="0.3">Scope</text>
+  <circle cx="194" cy="28" r="2.7" fill="#D8C3A5"/>
+</svg>

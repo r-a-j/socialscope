@@ -1,0 +1,190 @@
+<section class="brand">
+  <header class="brand__header">
+    <div>
+      <span class="ss-eyebrow">Official Brand Book · Offline-First Dexie Store</span>
+      <h1 class="brand__title">Brand DNA &amp; Engine Diagnostics</h1>
+      <p class="brand__sub">
+        Configure your palette, typography, lighting direction, and EU GPSR defaults once so every
+        listing and visual ad creative across Amazon, Shopify, eBay, and Etsy stays unmistakably yours.
+      </p>
+    </div>
+    <div class="brand__actions">
+      <button type="button" class="ss-btn ss-btn--sm" (click)="resetOfficialBrandBook()">
+        Restore Brand Book Defaults
+      </button>
+      <button type="button" class="ss-btn ss-btn--primary" (click)="saveDna()">
+        Save Brand DNA
+      </button>
+    </div>
+  </header>
+
+  @if (savedNotice(); as note) {
+    <div class="save-banner">{{ note }}</div>
+  }
+
+  @let dna = api.brandDNA();
+  <div class="brand__grid">
+    <!-- Left: Brand Identity & Swatches -->
+    <div class="ss-card brand-card">
+      <span class="ss-eyebrow">01 · Identity &amp; Palette</span>
+      <div class="form-grid">
+        <div class="field">
+          <label for="bName">Brand Name</label>
+          <input
+            id="bName"
+            type="text"
+            class="ss-input"
+            [ngModel]="dna.brand_name"
+            (ngModelChange)="updateField('brand_name', $event)"
+          />
+        </div>
+        <div class="field">
+          <label for="bTag">Tagline</label>
+          <input
+            id="bTag"
+            type="text"
+            class="ss-input"
+            [ngModel]="dna.tagline"
+            (ngModelChange)="updateField('tagline', $event)"
+          />
+        </div>
+        <div class="field">
+          <label for="bCurr">Default Currency</label>
+          <select
+            id="bCurr"
+            class="ss-select"
+            [ngModel]="dna.default_currency"
+            (ngModelChange)="updateField('default_currency', $event)"
+          >
+            <option value="EUR">EUR (€)</option>
+            <option value="USD">USD ($)</option>
+            <option value="GBP">GBP (£)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bGpsr">EU GPSR Responsible Contact</label>
+          <input
+            id="bGpsr"
+            type="text"
+            class="ss-input"
+            [ngModel]="dna.gpsr_responsible_party"
+            (ngModelChange)="updateField('gpsr_responsible_party', $event)"
+            placeholder="Studio GmbH, Dortmund, compliance@domain.com"
+          />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="bLight">Studio Lighting Direction (passed to Gemini &amp; ComfyUI)</label>
+        <textarea
+          id="bLight"
+          class="ss-textarea"
+          [ngModel]="dna.lighting_style"
+          (ngModelChange)="updateField('lighting_style', $event)"
+        ></textarea>
+      </div>
+
+      <div class="palette-strip">
+        <div class="swatch-tile">
+          <span class="swatch-tile__box" style="background: #0F0E0D"></span>
+          <span class="font-mono">#0F0E0D</span>
+          <span class="swatch-tile__name">Obsidian</span>
+        </div>
+        <div class="swatch-tile">
+          <span class="swatch-tile__box" style="background: #1B1917"></span>
+          <span class="font-mono">#1B1917</span>
+          <span class="swatch-tile__name">Warm Basalt</span>
+        </div>
+        <div class="swatch-tile">
+          <span class="swatch-tile__box" style="background: #FAF7F2"></span>
+          <span class="font-mono">#FAF7F2</span>
+          <span class="swatch-tile__name">Gallery Paper</span>
+        </div>
+        <div class="swatch-tile">
+          <span class="swatch-tile__box" style="background: #D97757"></span>
+          <span class="font-mono">#D97757</span>
+          <span class="swatch-tile__name">Terracotta</span>
+        </div>
+        <div class="swatch-tile">
+          <span class="swatch-tile__box" style="background: #D8C3A5"></span>
+          <span class="font-mono">#D8C3A5</span>
+          <span class="swatch-tile__name">Sandstone</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: On-Device ONNX Safety & Backend Engine Status -->
+    <div class="diag-col">
+      <div class="ss-card brand-card">
+        <div class="diag-head">
+          <span class="ss-eyebrow">02 · On-Device ONNX Safety Shield</span>
+          <span class="ss-pill ss-pill--verified">
+            {{ safety.modelReady() ? 'Loaded in Worker' : 'Lazy Init' }}
+          </span>
+        </div>
+        <p class="diag-desc">
+          Runs <code>mobilenet-v2-nsfwjs</code> (<code>nsfwjs.onnx</code>, 10.3 MB) via
+          <code>onnxruntime-web</code> WASM-SIMD in an isolated Web Worker with reusable 224x224
+          buffers so unsafe uploads are blocked before touching cloud APIs.
+        </p>
+        <div class="diag-stats">
+          <div>
+            <span class="diag-stats__k">Local Scans</span>
+            <strong class="font-mono">{{ safety.scanCount() }}</strong>
+          </div>
+          <div>
+            <span class="diag-stats__k">Last Latency</span>
+            <strong class="font-mono">{{ safety.lastScan()?.durationMs ?? 0 }} ms</strong>
+          </div>
+        </div>
+        <button type="button" class="ss-btn ss-btn--sm" (click)="safety.releaseMemory()">
+          Release ONNX Session RAM
+        </button>
+      </div>
+
+      <div class="ss-card brand-card">
+        <div class="diag-head">
+          <span class="ss-eyebrow">03 · FastAPI BFF &amp; Visual Backends</span>
+          <button type="button" class="ss-btn ss-btn--sm" (click)="refreshHealth()">
+            Refresh
+          </button>
+        </div>
+
+        @if (api.health(); as h) {
+          <div class="engine-list">
+            <div class="engine-row">
+              <span>Google Gemini ({{ h.engines.gemini_image_model }})</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.gemini_configured"
+                [class.ss-pill--review]="!h.engines.gemini_configured"
+              >
+                {{ h.engines.gemini_configured ? 'Connected' : 'Set GEMINI_API_KEY' }}
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>Headless ComfyUI Worker</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.comfyui_online"
+              >
+                {{ h.engines.comfyui_online ? 'Online' : 'Standby (Offline)' }}
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>Meta Instagram Graph API</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.instagram_graph_connected"
+              >
+                {{ h.engines.instagram_graph_connected ? 'Live' : 'Sandbox Demo Mode' }}
+              </span>
+            </div>
+          </div>
+        } @else {
+          <p class="diag-desc">FastAPI BFF not reachable yet. Start <code>pnpm run dev:api</code>.</p>
+        }
+      </div>
+    </div>
+  </div>
+</section>

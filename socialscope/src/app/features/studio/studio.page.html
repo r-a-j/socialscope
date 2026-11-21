@@ -1,0 +1,325 @@
+<section class="studio">
+  <header class="studio__bar">
+    <div>
+      <span class="ss-eyebrow">Headless Visual Studio · Zero Node UI</span>
+      <h1 class="studio__title">Product Photography &amp; Ad Creative Editor</h1>
+    </div>
+
+    <div class="studio__controls">
+      <div class="seg-group" role="tablist" aria-label="Select workflow">
+        @for (wf of workflows; track wf.id) {
+          <button
+            type="button"
+            class="seg-btn"
+            [class.is-active]="mode() === wf.id"
+            (click)="mode.set(wf.id)"
+          >
+            {{ wf.label }}
+          </button>
+        }
+      </div>
+
+      <select
+        class="ss-select engine-select"
+        [ngModel]="engine()"
+        (ngModelChange)="engine.set($event)"
+        aria-label="Visual Engine"
+      >
+        <option value="auto">Auto (Gemini Cloud / Fallback)</option>
+        <option value="gemini">Gemini 2.5 Flash Image</option>
+        <option value="comfyui">Headless ComfyUI Worker</option>
+        <option value="local_fallback">Local Studio Fallback</option>
+      </select>
+    </div>
+  </header>
+
+  @if (errorText(); as err) {
+    <div class="studio-alert">{{ err }}</div>
+  }
+
+  <div class="studio__workspace">
+    <!-- Center: Live Editorial Preview Canvas + Layered Creative Overlay -->
+    <div class="ss-card canvas-card">
+      <div class="canvas-card__top">
+        <div class="ratio-pills">
+          @for (r of ['1:1', '4:5', '9:16']; track r) {
+            <button
+              type="button"
+              class="ratio-btn"
+              [class.is-active]="aspectRatio() === r"
+              (click)="aspectRatio.set($any(r))"
+            >
+              {{ r }}
+            </button>
+          }
+        </div>
+        @if (api.studioResult(); as res) {
+          <span class="ss-pill ss-pill--accent">Engine: {{ res.engine_used }}</span>
+        }
+      </div>
+
+      <div class="canvas-stage">
+        @if (activeCanvasImage(); as imgSrc) {
+          <div
+            class="creative-frame"
+            [class.creative-frame--45]="aspectRatio() === '4:5'"
+            [class.creative-frame--916]="aspectRatio() === '9:16'"
+          >
+            <img [src]="imgSrc" alt="Studio output preview" class="creative-frame__img" />
+
+            <!-- Pomelli-Style Editable Creative Layers (disabled on pure-white Amazon hero) -->
+            @if (showCreativeLayers()) {
+              @let ov = api.creativeOverlay();
+              <div
+                class="creative-overlay"
+                [class.creative-overlay--top]="ov.position === 'top'"
+              >
+                @if (ov.showLogo) {
+                  <div class="creative-logo">
+                    <img src="assets/icon/icon.png" alt="" class="creative-logo__img" />
+                    <span>{{ api.brandDNA().brand_name }}</span>
+                  </div>
+                }
+                <div class="creative-copy">
+                  @if (ov.showHeader && ov.headerText) {
+                    <div
+                      class="creative-copy__head"
+                      [style.font-family]="ov.fontFamily"
+                      [style.color]="ov.textColor"
+                    >
+                      {{ ov.headerText }}
+                    </div>
+                  }
+                  @if (ov.showSubtext && ov.subtext) {
+                    <div class="creative-copy__sub">{{ ov.subtext }}</div>
+                  }
+                  @if (ov.showCta && ov.ctaText) {
+                    <span class="creative-cta" [style.background]="ov.accentColor">
+                      {{ ov.ctaText }}
+                    </span>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="empty-canvas">
+            <h2 class="empty-canvas__title">No product loaded yet</h2>
+            <p class="empty-canvas__sub">
+              Pick a demo Instagram post or upload a product photo in Intake to begin rendering.
+            </p>
+            <a routerLink="/intake" class="ss-btn ss-btn--primary">Go to Intake</a>
+          </div>
+        }
+      </div>
+
+      <div class="canvas-card__footer">
+        <div class="prompt-row">
+          <input
+            type="text"
+            class="ss-input"
+            [ngModel]="customPrompt()"
+            (ngModelChange)="customPrompt.set($event)"
+            placeholder="Optional art direction (e.g. warm morning light on honed travertine stone)..."
+          />
+          <button
+            type="button"
+            class="ss-btn ss-btn--primary"
+            [disabled]="generating() || !api.sourceImageBase64()"
+            (click)="generate()"
+          >
+            {{ generating() ? 'Rendering...' : 'Generate Shot' }}
+          </button>
+        </div>
+
+        <div class="footer-actions">
+          @if (showCreativeLayers()) {
+            <button type="button" class="ss-btn ss-btn--sm" (click)="fixDesign()">
+              Fix Design
+            </button>
+          }
+          <button
+            type="button"
+            class="ss-btn ss-btn--sm"
+            [disabled]="!activeCanvasImage()"
+            (click)="downloadComposite()"
+          >
+            Download PNG
+          </button>
+          <a routerLink="/listings" class="ss-btn ss-btn--sm">
+            Continue to Marketplace Review ->
+          </a>
+          @if (exportStatus()) {
+            <span class="status-note">{{ exportStatus() }}</span>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Pomelli-Inspired "Edit Creative" Inspector + Marketplace Compliance -->
+    <aside class="inspector-col">
+      <!-- Editable Layers Panel -->
+      <div class="ss-card inspector-card">
+        <div class="inspector-head">
+          <span class="ss-eyebrow">Edit Creative Layers</span>
+          @if (!showCreativeLayers()) {
+            <span class="ss-pill ss-pill--verified">Text Disabled (Amazon Rule)</span>
+          }
+        </div>
+
+        @let ov = api.creativeOverlay();
+        <div class="layer-group">
+          <label class="toggle-row">
+            <span>Headline</span>
+            <input
+              type="checkbox"
+              [checked]="ov.showHeader"
+              (change)="updateOverlay('showHeader', $any($event.target).checked)"
+            />
+          </label>
+          <input
+            type="text"
+            class="ss-input"
+            [ngModel]="ov.headerText"
+            (ngModelChange)="updateOverlay('headerText', $event)"
+            placeholder="Editorial headline..."
+          />
+        </div>
+
+        <div class="layer-group">
+          <span class="layer-label">Typography &amp; Brand Swatches</span>
+          <div class="font-row">
+            <button
+              type="button"
+              class="seg-btn"
+              [class.is-active]="ov.fontFamily === 'Playfair Display'"
+              (click)="updateOverlay('fontFamily', 'Playfair Display')"
+            >
+              Playfair Display
+            </button>
+            <button
+              type="button"
+              class="seg-btn"
+              [class.is-active]="ov.fontFamily === 'DM Sans'"
+              (click)="updateOverlay('fontFamily', 'DM Sans')"
+            >
+              DM Sans
+            </button>
+          </div>
+          <div class="swatch-row">
+            @for (sw of brandSwatches(); track sw.hex) {
+              <button
+                type="button"
+                class="swatch-btn"
+                [style.background]="sw.hex"
+                [class.is-selected]="ov.accentColor === sw.hex"
+                [attr.title]="sw.name + ' (' + sw.hex + ')'"
+                (click)="updateOverlay('accentColor', sw.hex)"
+              ></button>
+            }
+          </div>
+        </div>
+
+        <div class="layer-group">
+          <label class="toggle-row">
+            <span>Subtext</span>
+            <input
+              type="checkbox"
+              [checked]="ov.showSubtext"
+              (change)="updateOverlay('showSubtext', $any($event.target).checked)"
+            />
+          </label>
+          <input
+            type="text"
+            class="ss-input"
+            [ngModel]="ov.subtext"
+            (ngModelChange)="updateOverlay('subtext', $event)"
+          />
+        </div>
+
+        <div class="layer-group">
+          <label class="toggle-row">
+            <span>Call to Action</span>
+            <input
+              type="checkbox"
+              [checked]="ov.showCta"
+              (change)="updateOverlay('showCta', $any($event.target).checked)"
+            />
+          </label>
+          <input
+            type="text"
+            class="ss-input"
+            [ngModel]="ov.ctaText"
+            (ngModelChange)="updateOverlay('ctaText', $event)"
+          />
+        </div>
+
+        <div class="layer-group">
+          <label class="toggle-row">
+            <span>Show Brand Logo</span>
+            <input
+              type="checkbox"
+              [checked]="ov.showLogo"
+              (change)="updateOverlay('showLogo', $any($event.target).checked)"
+            />
+          </label>
+          <div class="font-row">
+            <button
+              type="button"
+              class="seg-btn"
+              [class.is-active]="ov.position === 'top'"
+              (click)="updateOverlay('position', 'top')"
+            >
+              Top Overlay
+            </button>
+            <button
+              type="button"
+              class="seg-btn"
+              [class.is-active]="ov.position === 'bottom'"
+              (click)="updateOverlay('position', 'bottom')"
+            >
+              Bottom Overlay
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Automated Marketplace Image Compliance Card -->
+      @if (api.studioResult(); as res) {
+        <div class="ss-card inspector-card">
+          <div class="inspector-head">
+            <span class="ss-eyebrow">Marketplace Image Check</span>
+            <span
+              class="ss-pill"
+              [class.ss-pill--verified]="res.compliance.overall_pass"
+              [class.ss-pill--review]="!res.compliance.overall_pass"
+            >
+              {{ res.compliance.overall_pass ? 'Amazon Hero Pass' : 'Editorial / Creative' }}
+            </span>
+          </div>
+
+          <div class="metrics-mini">
+            <div>
+              <span class="metrics-mini__label">Resolution</span>
+              <strong class="font-mono">{{ res.compliance.width }}x{{ res.compliance.height }}</strong>
+            </div>
+            <div>
+              <span class="metrics-mini__label">Subject Fill</span>
+              <strong class="font-mono">{{ (res.compliance.subject_fill_ratio * 100).toFixed(0) }}%</strong>
+            </div>
+            <div>
+              <span class="metrics-mini__label">Border Purity</span>
+              <strong class="font-mono">{{ res.compliance.white_background_pass ? '#FFFFFF' : 'Editorial' }}</strong>
+            </div>
+          </div>
+
+          <ul class="note-list">
+            @for (n of res.notes; track n) {
+              <li>{{ n }}</li>
+            }
+          </ul>
+        </div>
+      }
+    </aside>
+  </div>
+</section>

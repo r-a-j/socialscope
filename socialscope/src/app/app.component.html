@@ -1,0 +1,90 @@
+<div class="shell">
+  <!-- Editorial Desktop Sidebar Rail -->
+  <aside class="rail" aria-label="Primary studio navigation">
+    <div class="rail__top">
+      <a routerLink="/intake" class="brand-lockup" aria-label="Social Scope Home">
+        <img
+          src="assets/icon/icon.png"
+          alt="Social Scope icon"
+          class="brand-lockup__icon"
+        />
+        <div class="brand-lockup__text">
+          <span class="brand-lockup__name">Social <em>Scope</em></span>
+          <span class="brand-lockup__tag">{{ api.brandDNA().tagline }}</span>
+        </div>
+      </a>
+
+      <nav class="rail__nav">
+        @for (item of navItems; track item.path) {
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="is-active"
+            class="rail-link"
+          >
+            <span class="rail-link__dot" aria-hidden="true"></span>
+            <span>{{ item.label }}</span>
+            @if (item.path === '/listings' && api.activeValidation(); as val) {
+              <span class="rail-link__badge">{{ val.ready_score_pct }}%</span>
+            }
+          </a>
+        }
+      </nav>
+    </div>
+
+    <div class="rail__bottom">
+      <div class="safety-chip" [class.safety-chip--ready]="safety.modelReady()">
+        <span class="safety-chip__dot" aria-hidden="true"></span>
+        <div class="safety-chip__copy">
+          <span class="safety-chip__title">On-Device ONNX Shield</span>
+          <span class="safety-chip__meta">
+            {{ safety.modelReady() ? 'MobileNetV2 Ready · Local' : 'Pre-flight Guard Active' }}
+          </span>
+        </div>
+      </div>
+
+      <button type="button" class="theme-switch" (click)="api.toggleTheme()">
+        <span>{{ api.theme() === 'dark' ? 'Switch to Gallery Light' : 'Switch to Obsidian Dark' }}</span>
+        <span class="theme-switch__swatch" aria-hidden="true"></span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace Viewport -->
+  <div class="stage">
+    <!-- Mobile Compact Header -->
+    <header class="mobile-bar">
+      <a routerLink="/intake" class="mobile-brand">
+        <img src="assets/icon/icon.png" alt="Social Scope" class="mobile-brand__icon" />
+        <span class="mobile-brand__name">Social <em>Scope</em></span>
+      </a>
+      <div class="mobile-bar__actions">
+        <span class="ss-pill ss-pill--verified">ONNX Safe</span>
+        <button
+          type="button"
+          class="mobile-theme-btn"
+          (click)="api.toggleTheme()"
+          [attr.aria-label]="'Toggle theme'"
+        >
+          {{ api.theme() === 'dark' ? 'Light' : 'Dark' }}
+        </button>
+      </div>
+    </header>
+
+    <main class="stage__body">
+      <router-outlet></router-outlet>
+    </main>
+
+    <!-- Mobile Bottom Tab Bar (Capacitor Android / iOS Native Ergonomics) -->
+    <nav class="mobile-tabs" aria-label="Mobile navigation">
+      @for (item of navItems; track item.path) {
+        <a
+          [routerLink]="item.path"
+          routerLinkActive="is-active"
+          class="mobile-tab"
+        >
+          <span class="mobile-tab__label">{{ item.shortLabel }}</span>
+        </a>
+      }
+    </nav>
+  </div>
+</div>

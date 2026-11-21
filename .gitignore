@@ -18,6 +18,8 @@ www/
 .vercel/
 coverage/
 *.tsbuildinfo
+socialscope/src/assets/wasm/
+socialscope/src/assets/models/*.onnx
 
 # Native builds
 socialscope/android/app/build/
