@@ -1,0 +1,64 @@
+"""Strict environment configuration for Social Scope v2 FastAPI BFF."""
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    socialscope_env: str = Field(default="development")
+    allow_demo_mode: bool = Field(default=True)
+    allowed_origins: str = Field(
+        default="http://localhost:4200,http://localhost:8100,https://localhost,capacitor://localhost"
+    )
+
+    # Google Gemini (official google-genai SDK)
+    gemini_api_key: str = Field(default="")
+    gemini_text_model: str = Field(default="gemini-2.5-flash")
+    gemini_image_model: str = Field(default="gemini-2.5-flash-image")
+
+    # Headless ComfyUI Worker
+    comfyui_base_url: str = Field(default="http://127.0.0.1:8188")
+    comfyui_timeout_seconds: int = Field(default=120, ge=5, le=600)
+
+    # Official Meta Instagram Graph API
+    meta_app_secret: str = Field(default="")
+    meta_verify_token: str = Field(default="")
+    meta_access_token: str = Field(default="")
+    meta_ig_business_id: str = Field(default="")
+    meta_graph_api_version: str = Field(default="v22.0")
+
+    # Optional Marketplace Credentials (Export & Dry-Run work without keys)
+    amazon_seller_id: str = Field(default="DEMO-SELLER")
+    amazon_marketplace_id: str = Field(default="ATVPDKIKX0DER")
+    shopify_store_domain: str = Field(default="")
+    shopify_admin_token: str = Field(default="")
+    ebay_oauth_token: str = Field(default="")
+    etsy_api_key: str = Field(default="")
+
+    # Hard upload ceiling (stays cleanly under Vercel 4.5 MB serverless cap)
+    max_upload_bytes: int = Field(default=3_800_000)
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+    @property
+    def has_gemini(self) -> bool:
+        return bool(self.gemini_api_key.strip())
+
+    @property
+    def has_instagram(self) -> bool:
+        return bool(self.meta_access_token.strip() and self.meta_ig_business_id.strip())
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

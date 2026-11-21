@@ -1,0 +1,243 @@
+"""Official Google GenAI (google-genai) multimodal extraction & studio image rendering."""
+
+from __future__ import annotations
+
+import io
+import json
+import re
+from typing import Any
+
+from PIL import Image
+
+from app.config import Settings
+from app.models.listing import BrandDNA, CanonicalProduct, StudioWorkflowMode
+
+
+def _extract_json_block(raw_text: str) -> dict[str, Any]:
+    text = raw_text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if fence:
+        text = fence.group(1)
+    return json.loads(text)
+
+
+async def extract_product_with_gemini(
+    *,
+    caption: str,
+    image_bytes: bytes | None,
+    image_mime: str,
+    brand_dna: BrandDNA,
+    settings: Settings,
+) -> CanonicalProduct:
+    """Use official google-genai SDK to extract CanonicalProduct + per-field confidences."""
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+
+    system_prompt = (
+        "You are an expert e-commerce catalog architect for Amazon SP-API, Shopify, eBay, and Etsy. "
+        "Extract factual product attributes from the user's image and/or social caption. "
+        "NEVER fabricate SKU, price, weight, dimensions, or EU GPSR contact if not explicitly stated; "
+        "leave unknown fields empty/null and assign field_confidence 0.0 so the human reviewer fills them. "
+        f"Brand context: {brand_dna.brand_name} ({', '.join(brand_dna.tone_of_voice)}). "
+        "Respond strictly with valid JSON matching this schema:\n"
+        "{\n"
+        '  "title": "concise factual product title <= 140 chars",\n'
+        '  "brand": "brand name",\n'
+        '  "description": "editorial yet factual 2-3 sentence storefront description",\n'
+        '  "bullet_points": ["3 to 5 factual bullet points"],\n'
+        '  "category": "UPPER_SNAKE_CASE Amazon productType e.g. HANDBAG, COFFEE_CARAFE, SHIRT, HOME_DECOR",\n'
+        '  "color": "primary color",\n'
+        '  "material": "primary material(s)",\n'
+        '  "dimensions_cm": "L x W x H cm or empty string if uncertain",\n'
+        '  "weight_grams": null or number,\n'
+        '  "price": null or number,\n'
+        '  "currency": "EUR or USD",\n'
+        '  "sku": "",\n'
+        '  "tags": ["6 to 10 concise <=20 char Etsy/Shopify search tags"],\n'
+        '  "field_confidence": {"title": 0.95, "brand": 0.9, "material": 0.85, "color": 0.9, "dimensions_cm": 0.0, "weight_grams": 0.0, "price": 0.0, "sku": 0.0}\n'
+        "}"
+    )
+
+    parts: list[Any] = [system_prompt]
+    if caption.strip():
+        parts.append(f"Social caption / product notes:\n{caption.strip()}")
+    if image_bytes:
+        parts.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime))
+
+    response = client.models.generate_content(
+        model=settings.gemini_text_model,
+        contents=parts,
+        config=types.GenerateContentConfig(
+            temperature=0.2,
+            response_mime_type="application/json",
+        ),
+    )
+
+    data = _extract_json_block(response.text or "{}")
+    return CanonicalProduct(
+        source_type="upload",
+        source_caption=caption,
+        title=str(data.get("title") or "").strip(),
+        brand=str(data.get("brand") or brand_dna.brand_name).strip(),
+        description=str(data.get("description") or "").strip(),
+        bullet_points=[str(b).strip() for b in (data.get("bullet_points") or []) if str(b).strip()][:5],
+        category=str(data.get("category") or "HOME_DECOR").strip().upper().replace(" ", "_"),
+        color=str(data.get("color") or "").strip(),
+        material=str(data.get("material") or "").strip(),
+        dimensions_cm=str(data.get("dimensions_cm") or "").strip(),
+        weight_grams=data.get("weight_grams"),
+        price=data.get("price"),
+        currency=str(data.get("currency") or brand_dna.default_currency).upper()[:3],
+        sku=str(data.get("sku") or "").strip(),
+        tags=[str(t).strip()[:20] for t in (data.get("tags") or []) if str(t).strip()][:13],
+        gpsr_contact=brand_dna.gpsr_responsible_party,
+        field_confidence={
+            str(k): float(max(0.0, min(1.0, float(v))))
+            for k, v in (data.get("field_confidence") or {}).items()
+            if isinstance(v, (int, float))
+        },
+    )
+
+
+def build_heuristic_extraction(
+    caption: str,
+    brand_dna: BrandDNA,
+) -> CanonicalProduct:
+    """Deterministic parser when Gemini API key is absent (keeps demo & tests reliable)."""
+    clean = caption.strip()
+    price_match = re.search(r"(?:€|\$|EUR|USD)\s?(\d+(?:\.\d{1,2})?)", clean, re.IGNORECASE)
+    price_val = float(price_match.group(1)) if price_match else None
+    currency = "USD" if "$" in clean else brand_dna.default_currency
+
+    hashtags = [h.lstrip("#").replace("_", " ")[:20] for h in re.findall(r"#[A-Za-z0-9_]+", clean)]
+    plain = re.sub(r"#[A-Za-z0-9_]+", "", clean).strip()
+    first_sentence = re.split(r"[.!?\n]", plain)[0].strip() if plain else f"{brand_dna.brand_name} Studio Piece"
+    title = first_sentence[:110] if len(first_sentence) >= 8 else f"{brand_dna.brand_name} Artisan Product"
+
+    lower = clean.lower()
+    category = "HOME_DECOR"
+    if any(k in lower for k in ("bag", "tote", "crossbody", "wallet")):
+        category = "HANDBAG"
+    elif any(k in lower for k in ("coffee", "mug", "carafe", "ceramic", "cup")):
+        category = "COFFEE_CARAFE"
+    elif any(k in lower for k in ("shirt", "jacket", "hoodie", "dress")):
+        category = "SHIRT"
+    elif any(k in lower for k in ("balm", "serum", "cream", "oil")):
+        category = "SKIN_MOISTURIZER"
+
+    color = ""
+    for col in ("Saddle Tan", "Matte Black", "Obsidian", "Ivory", "Terracotta", "Sage", "Amber", "Oat", "Sandstone"):
+        if col.lower() in lower:
+            color = col
+            break
+
+    material = ""
+    for mat in ("Full-Grain Leather", "Leather", "Stoneware Ceramic", "Ceramic", "Stainless Steel", "Organic Cotton", "Glass"):
+        if mat.lower() in lower:
+            material = mat
+            break
+
+    bullets = [s.strip() for s in re.split(r"[.!?]+", plain) if len(s.strip()) > 16][:4]
+    if len(bullets) < 3:
+        bullets.append(f"Designed under {brand_dna.brand_name} quality and visual consistency guidelines")
+
+    return CanonicalProduct(
+        source_type="upload",
+        source_caption=clean,
+        title=title,
+        brand=brand_dna.brand_name,
+        description=plain or f"Crafted product presented by {brand_dna.brand_name}.",
+        bullet_points=bullets,
+        category=category,
+        color=color,
+        material=material,
+        price=price_val,
+        currency=currency,
+        sku="",
+        tags=hashtags[:10] if hashtags else [category.lower().replace("_", " "), "artisan", "small batch"],
+        gpsr_contact=brand_dna.gpsr_responsible_party,
+        field_confidence={
+            "title": 0.84 if clean else 0.5,
+            "brand": 0.90,
+            "description": 0.82 if plain else 0.5,
+            "bullet_points": 0.78 if len(bullets) >= 3 else 0.55,
+            "category": 0.85,
+            "color": 0.88 if color else 0.0,
+            "material": 0.86 if material else 0.0,
+            "dimensions_cm": 0.0,
+            "weight_grams": 0.0,
+            "price": 0.92 if price_val is not None else 0.0,
+            "sku": 0.0,
+            "gpsr_contact": 0.9 if brand_dna.gpsr_responsible_party else 0.0,
+        },
+    )
+
+
+async def generate_studio_image_with_gemini(
+    *,
+    product_bytes: bytes,
+    style_reference_bytes: bytes | None,
+    mode: StudioWorkflowMode,
+    product_title: str,
+    custom_prompt: str,
+    aspect_ratio: str,
+    brand_dna: BrandDNA,
+    settings: Settings,
+) -> bytes:
+    """Serverless product photography & Ad-Style Transfer via gemini-2.5-flash-image."""
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    prod_img = Image.open(io.BytesIO(product_bytes)).convert("RGB")
+    contents: list[Any] = [prod_img]
+
+    if mode == "amazon_white_hero":
+        prompt = (
+            f"Create an ultra-clean commercial e-commerce main hero photograph of the exact product ({product_title}) "
+            "from the input image. Isolate the product with 100% geometric, color, and label fidelity. "
+            "Place it centered on a pure solid white (#FFFFFF) seamless studio background with only a subtle, "
+            "natural soft contact shadow directly beneath the product. Product should occupy ~85% of the frame height. "
+            "No text overlays, no watermarks, no extra props, razor-sharp commercial catalog lighting."
+        )
+    elif mode == "ad_style_transfer" and style_reference_bytes is not None:
+        style_img = Image.open(io.BytesIO(style_reference_bytes)).convert("RGB")
+        contents.append(style_img)
+        prompt = (
+            f"Create a museum-grade commercial advertisement photograph featuring the EXACT product ({product_title}) "
+            "from Image 1. Preserve the product's exact shape, material, color, and details without mutating it. "
+            "Adopt the lighting direction, color grade, surface pedestal, composition mood, and editorial studio atmosphere "
+            "from Image 2 (the reference ad style), harmonized with brand aesthetic "
+            f"({brand_dna.lighting_style}, accent mood {brand_dna.primary_color} / {brand_dna.secondary_color}). "
+            "Do NOT render any text, watermarks, or fake brand words on the image (text layers are added separately in the studio editor). "
+            f"Target framing ratio {aspect_ratio}. {custom_prompt}".strip()
+        )
+    else:
+        prompt = (
+            f"Create a high-end editorial lifestyle product photograph of the EXACT product ({product_title}) "
+            "from the input image, preserving all physical geometry and surface textures faithfully. "
+            f"Lighting and aesthetic direction: {brand_dna.lighting_style}. "
+            f"Subtle tactile palette cues inspired by {brand_dna.canvas_color}, {brand_dna.primary_color}, and {brand_dna.secondary_color}. "
+            f"Medium-format commercial photography look, clean negative space, zero text overlays, framing {aspect_ratio}. "
+            f"{custom_prompt}".strip()
+        )
+
+    contents.append(prompt)
+    response = client.models.generate_content(
+        model=settings.gemini_image_model,
+        contents=contents,
+        config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+    )
+
+    for candidate in response.candidates or []:
+        for part in candidate.content.parts or []:
+            if getattr(part, "inline_data", None) and part.inline_data.data:
+                raw_out = part.inline_data.data
+                with Image.open(io.BytesIO(raw_out)) as im:
+                    buf = io.BytesIO()
+                    im.convert("RGB").save(buf, format="WEBP", quality=92, method=6)
+                    return buf.getvalue()
+
+    raise RuntimeError("Gemini image model returned no image bytes.")
