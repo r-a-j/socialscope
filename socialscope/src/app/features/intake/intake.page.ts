@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { DemoInstagramPost, SafetyScanResult } from '../../core/models/studio.models';
 import { ImageNormalizerService } from '../../core/services/image-normalizer.service';
 import { ImageSafetyService } from '../../core/services/image-safety.service';
-import { StudioApiService } from '../../core/services/studio-api.service';
+import { WorkspaceStore } from '../../core/store/workspace.store';
 
 @Component({
   selector: 'app-intake-page',
@@ -15,7 +15,7 @@ import { StudioApiService } from '../../core/services/studio-api.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IntakePage {
-  readonly api = inject(StudioApiService);
+  readonly workspace = inject(WorkspaceStore);
   readonly safety = inject(ImageSafetyService);
   private readonly normalizer = inject(ImageNormalizerService);
   private readonly router = inject(Router);
@@ -33,23 +33,18 @@ export class IntakePage {
     if (!file) return;
     this.errorBanner.set(null);
 
-    // 1. Mandatory On-Device ONNX Pre-Flight Safety Gate BEFORE any network call
     const scan = await this.safety.screenBlob(file);
     this.productScan.set(scan);
     if (scan.blocked) {
       this.errorBanner.set(
         scan.reason || 'Image blocked locally by On-Device ONNX Safety Shield.',
       );
-      this.api.sourceImageDataUrl.set('');
-      this.api.sourceImageBase64.set('');
+      this.workspace.setSourceImage('', '', 'image/webp');
       return;
     }
 
-    // 2. Client-side compression (<1.4 MB) for Vercel 4.5 MB serverless ceiling
     const norm = await this.normalizer.normalizeBlob(file, 1440);
-    this.api.sourceImageDataUrl.set(norm.dataUrl);
-    this.api.sourceImageBase64.set(norm.base64);
-    this.api.sourceImageMime.set(norm.mimeType);
+    this.workspace.setSourceImage(norm.dataUrl, norm.base64, norm.mimeType);
     this.productMeta.set(`${norm.width}x${norm.height} · ${(norm.bytes / 1024).toFixed(0)} KB`);
   }
 
@@ -64,34 +59,32 @@ export class IntakePage {
       this.errorBanner.set(
         scan.reason || 'Reference screenshot blocked locally by On-Device ONNX Safety Shield.',
       );
-      this.api.styleRefDataUrl.set('');
-      this.api.styleRefBase64.set('');
+      this.workspace.clearStyleReference();
       return;
     }
 
     const norm = await this.normalizer.normalizeBlob(file, 1280);
-    this.api.styleRefDataUrl.set(norm.dataUrl);
-    this.api.styleRefBase64.set(norm.base64);
-    this.api.styleRefMime.set(norm.mimeType);
+    this.workspace.setStyleReference(norm.dataUrl, norm.base64, norm.mimeType);
     this.styleMeta.set(`${norm.width}x${norm.height} · ${(norm.bytes / 1024).toFixed(0)} KB`);
   }
 
   clearStyleRef(): void {
-    this.api.styleRefDataUrl.set('');
-    this.api.styleRefBase64.set('');
+    this.workspace.clearStyleReference();
     this.styleScan.set(null);
     this.styleMeta.set('');
   }
 
   async launchFromUpload(targetRoute: '/listings' | '/studio'): Promise<void> {
-    if (!this.api.sourceImageBase64() && !this.caption().trim()) {
-      this.errorBanner.set('Upload a product photo, paste a caption, or pick an Instagram Business post.');
+    if (!this.workspace.sourceImageBase64() && !this.caption().trim()) {
+      this.errorBanner.set(
+        'Upload a product photo, paste a caption, or pick an Instagram Business post.',
+      );
       return;
     }
     this.busy.set(true);
     this.errorBanner.set(null);
     try {
-      await this.api.extractFromUpload(this.caption(), Boolean(this.productScan()?.safe));
+      await this.workspace.extractFromUpload(this.caption(), Boolean(this.productScan()?.safe));
       await this.router.navigate([targetRoute]);
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
@@ -104,7 +97,7 @@ export class IntakePage {
     this.busy.set(true);
     this.errorBanner.set(null);
     try {
-      await this.api.extractFromDemo(post);
+      await this.workspace.extractFromDemo(post);
       await this.router.navigate([targetRoute]);
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
@@ -115,6 +108,10 @@ export class IntakePage {
 
   private formatError(err: unknown): string {
     const e = err as { error?: { detail?: string }; message?: string };
-    return e?.error?.detail || e?.message || 'Unable to reach Social Scope API. Ensure the FastAPI server is running.';
+    return (
+      e?.error?.detail ||
+      e?.message ||
+      'Unable to reach Social Scope API. Ensure the FastAPI server is running.'
+    );
   }
 }

@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BrandDNA, DEFAULT_BRAND_DNA } from '../../core/models/studio.models';
+import { BrandDNA } from '../../core/models/studio.models';
 import { ImageSafetyService } from '../../core/services/image-safety.service';
-import { StudioApiService } from '../../core/services/studio-api.service';
+import { BrandStore } from '../../core/store/brand.store';
+import { WorkspaceStore } from '../../core/store/workspace.store';
 
 @Component({
   selector: 'app-brand-dna-page',
@@ -13,29 +14,31 @@ import { StudioApiService } from '../../core/services/studio-api.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BrandDnaPage {
-  readonly api = inject(StudioApiService);
+  readonly brand = inject(BrandStore);
+  readonly workspace = inject(WorkspaceStore);
   readonly safety = inject(ImageSafetyService);
 
   readonly savedNotice = signal('');
 
   updateField<K extends keyof BrandDNA>(key: K, value: BrandDNA[K]): void {
-    const next = { ...this.api.brandDNA(), [key]: value };
-    this.api.brandDNA.set(next);
+    this.brand.patchDnaField(key, value);
   }
 
   async saveDna(): Promise<void> {
-    await this.api.updateBrandDNA(this.api.brandDNA());
-    this.savedNotice.set('Brand DNA saved locally to IndexedDB (Dexie).');
+    await this.brand.saveDna();
+    await this.workspace.revalidateCurrent();
+    this.savedNotice.set('Brand DNA persisted reactively in RxDB (Dexie storage).');
     setTimeout(() => this.savedNotice.set(''), 3000);
   }
 
   async resetOfficialBrandBook(): Promise<void> {
-    await this.api.updateBrandDNA({ ...DEFAULT_BRAND_DNA });
+    await this.brand.resetDefaults();
+    await this.workspace.revalidateCurrent();
     this.savedNotice.set('Restored official Gallery Terracotta & Ink Brand Book defaults.');
     setTimeout(() => this.savedNotice.set(''), 3000);
   }
 
   refreshHealth(): void {
-    void this.api.fetchHealth();
+    void this.workspace.fetchHealth();
   }
 }

@@ -6,7 +6,8 @@ import {
   StudioEnginePreference,
   StudioWorkflowMode,
 } from '../../core/models/studio.models';
-import { StudioApiService } from '../../core/services/studio-api.service';
+import { BrandStore } from '../../core/store/brand.store';
+import { WorkspaceStore } from '../../core/store/workspace.store';
 
 @Component({
   selector: 'app-studio-page',
@@ -17,7 +18,8 @@ import { StudioApiService } from '../../core/services/studio-api.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StudioPage {
-  readonly api = inject(StudioApiService);
+  readonly brand = inject(BrandStore);
+  readonly workspace = inject(WorkspaceStore);
 
   readonly mode = signal<StudioWorkflowMode>('amazon_white_hero');
   readonly engine = signal<StudioEnginePreference>('auto');
@@ -33,49 +35,19 @@ export class StudioPage {
     { id: 'lifestyle_studio', label: 'Brand DNA Scene', hint: 'Editorial storefront campaign look' },
   ];
 
-  readonly brandSwatches = computed(() => {
-    const dna = this.api.brandDNA();
-    return [
-      { hex: dna.primary_color, name: 'Terracotta' },
-      { hex: dna.secondary_color, name: 'Sandstone' },
-      { hex: dna.canvas_color, name: 'Obsidian' },
-      { hex: '#1B1917', name: 'Basalt' },
-      { hex: dna.light_color, name: 'Gallery Paper' },
-    ];
-  });
-
-  readonly activeCanvasImage = computed(() => {
-    const res = this.api.studioResult();
-    if (res) {
-      return `data:${res.mime_type};base64,${res.image_base64}`;
-    }
-    return this.api.sourceImageDataUrl();
-  });
-
   readonly showCreativeLayers = computed(() => this.mode() !== 'amazon_white_hero');
 
   updateOverlay<K extends keyof CreativeOverlayState>(key: K, value: CreativeOverlayState[K]): void {
-    this.api.creativeOverlay.update((cur) => ({ ...cur, [key]: value }));
+    this.workspace.updateOverlay(key, value);
   }
 
-  /** Pomelli-inspired one-click layout polish matching Brand Book contrast & hierarchy. */
   fixDesign(): void {
-    const dna = this.api.brandDNA();
-    this.api.creativeOverlay.update((cur) => ({
-      ...cur,
-      fontFamily: 'Playfair Display',
-      accentColor: dna.primary_color,
-      textColor: dna.light_color,
-      position: 'bottom',
-      showHeader: true,
-      showCta: true,
-      showLogo: true,
-    }));
+    this.workspace.fixCreativeDesign();
     this.exportStatus.set('Aligned layers to Social Scope Brand Book guidelines.');
   }
 
   async generate(): Promise<void> {
-    if (!this.api.sourceImageBase64()) {
+    if (!this.workspace.sourceImageBase64()) {
       this.errorText.set('Load a product photo or demo post from Intake first.');
       return;
     }
@@ -83,7 +55,7 @@ export class StudioPage {
     this.errorText.set(null);
     this.exportStatus.set('');
     try {
-      await this.api.generateStudioCreative({
+      await this.workspace.generateStudioCreative({
         mode: this.mode(),
         engine: this.engine(),
         aspectRatio: this.aspectRatio(),
@@ -99,7 +71,7 @@ export class StudioPage {
   }
 
   async downloadComposite(): Promise<void> {
-    const src = this.activeCanvasImage();
+    const src = this.workspace.activeHeroImage();
     if (!src) return;
 
     const img = new Image();
@@ -116,9 +88,8 @@ export class StudioPage {
     if (!ctx) return;
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-    // Bake editable ad creative layers when not in pure-white Amazon Hero mode
     if (this.showCreativeLayers()) {
-      const ov = this.api.creativeOverlay();
+      const ov = this.workspace.creativeOverlay();
       const pad = Math.round(canvas.width * 0.065);
       const isTop = ov.position === 'top';
       const grad = ctx.createLinearGradient(

@@ -53,13 +53,13 @@
             </button>
           }
         </div>
-        @if (api.studioResult(); as res) {
+        @if (workspace.studioResult(); as res) {
           <span class="ss-pill ss-pill--accent">Engine: {{ res.engine_used }}</span>
         }
       </div>
 
       <div class="canvas-stage">
-        @if (activeCanvasImage(); as imgSrc) {
+        @if (workspace.activeHeroImage(); as imgSrc) {
           <div
             class="creative-frame"
             [class.creative-frame--45]="aspectRatio() === '4:5'"
@@ -69,7 +69,7 @@
 
             <!-- Pomelli-Style Editable Creative Layers (disabled on pure-white Amazon hero) -->
             @if (showCreativeLayers()) {
-              @let ov = api.creativeOverlay();
+              @let ov = workspace.creativeOverlay();
               <div
                 class="creative-overlay"
                 [class.creative-overlay--top]="ov.position === 'top'"
@@ -77,7 +77,7 @@
                 @if (ov.showLogo) {
                   <div class="creative-logo">
                     <img src="assets/icon/icon.png" alt="" class="creative-logo__img" />
-                    <span>{{ api.brandDNA().brand_name }}</span>
+                    <span>{{ brand.dna().brand_name }}</span>
                   </div>
                 }
                 <div class="creative-copy">
@@ -125,7 +125,7 @@
           <button
             type="button"
             class="ss-btn ss-btn--primary"
-            [disabled]="generating() || !api.sourceImageBase64()"
+            [disabled]="generating() || !workspace.sourceImageBase64()"
             (click)="generate()"
           >
             {{ generating() ? 'Rendering...' : 'Generate Shot' }}
@@ -141,7 +141,7 @@
           <button
             type="button"
             class="ss-btn ss-btn--sm"
-            [disabled]="!activeCanvasImage()"
+            [disabled]="!workspace.activeHeroImage()"
             (click)="downloadComposite()"
           >
             Download PNG
@@ -167,7 +167,7 @@
           }
         </div>
 
-        @let ov = api.creativeOverlay();
+        @let ov = workspace.creativeOverlay();
         <div class="layer-group">
           <label class="toggle-row">
             <span>Headline</span>
@@ -207,7 +207,7 @@
             </button>
           </div>
           <div class="swatch-row">
-            @for (sw of brandSwatches(); track sw.hex) {
+            @for (sw of brand.swatches(); track sw.hex) {
               <button
                 type="button"
                 class="swatch-btn"
@@ -285,7 +285,7 @@
       </div>
 
       <!-- Automated Marketplace Image Compliance Card -->
-      @if (api.studioResult(); as res) {
+      @if (workspace.studioResult(); as res) {
         <div class="ss-card inspector-card">
           <div class="inspector-head">
             <span class="ss-eyebrow">Marketplace Image Check</span>

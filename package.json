@@ -4,6 +4,9 @@
   "private": true,
   "description": "Social Scope v2: Multi-Marketplace AI Catalog & Visual Ad Studio (Web, Android, Future iOS)",
   "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.22.3"
+  },
   "scripts": {
     "dev:api": "python socialscope-api/api/index.py",
     "dev:ui": "pnpm --filter socialscope run start",

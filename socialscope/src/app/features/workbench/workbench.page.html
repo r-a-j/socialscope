@@ -12,8 +12,8 @@
           type="button"
           role="tab"
           class="mp-tab"
-          [class.is-active]="api.selectedMarketplace() === mp.id"
-          [attr.aria-selected]="api.selectedMarketplace() === mp.id"
+          [class.is-active]="workspace.selectedMarketplace() === mp.id"
+          [attr.aria-selected]="workspace.selectedMarketplace() === mp.id"
           (click)="selectMarketplace(mp.id)"
         >
           <span>{{ mp.label }}</span>
@@ -29,12 +29,12 @@
     <div class="wb-toast" role="status">{{ msg }}</div>
   }
 
-  @if (api.activeValidation(); as val) {
+  @if (workspace.activeValidation(); as val) {
     <div class="wb__grid">
       <!-- Left Sticky Readiness & Export Summary -->
       <aside class="wb__sidebar">
         <div class="ss-card summary-card">
-          @if (heroPreviewSrc(); as imgSrc) {
+          @if (workspace.activeHeroImage(); as imgSrc) {
             <img [src]="imgSrc" alt="Listing product hero" class="summary-card__img" />
           }
 

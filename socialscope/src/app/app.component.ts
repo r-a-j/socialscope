@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ImageSafetyService } from './core/services/image-safety.service';
-import { StudioApiService } from './core/services/studio-api.service';
+import { BrandStore } from './core/store/brand.store';
+import { WorkspaceStore } from './core/store/workspace.store';
 
 @Component({
   selector: 'app-root',
@@ -11,19 +12,15 @@ import { StudioApiService } from './core/services/studio-api.service';
   styleUrl: './app.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class AppComponent implements OnInit {
-  readonly api = inject(StudioApiService);
+export class AppComponent {
+  readonly brand = inject(BrandStore);
+  readonly workspace = inject(WorkspaceStore);
   readonly safety = inject(ImageSafetyService);
 
   readonly navItems = [
-    { path: '/intake', label: 'Intake', shortLabel: 'Intake', icon: 'camera' },
-    { path: '/studio', label: 'Visual Studio', shortLabel: 'Studio', icon: 'sparkles' },
-    { path: '/listings', label: 'Listings', shortLabel: 'Listings', icon: 'layers' },
-    { path: '/brand', label: 'Brand DNA', shortLabel: 'Brand', icon: 'palette' },
+    { path: '/intake', label: 'Intake', shortLabel: 'Intake' },
+    { path: '/studio', label: 'Visual Studio', shortLabel: 'Studio' },
+    { path: '/listings', label: 'Listings', shortLabel: 'Listings' },
+    { path: '/brand', label: 'Brand DNA', shortLabel: 'Brand' },
   ] as const;
-
-  ngOnInit(): void {
-    void this.api.fetchHealth();
-    void this.api.loadInstagramPosts();
-  }
 }

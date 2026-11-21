@@ -36,14 +36,14 @@
 
       <div class="drop-grid">
         <!-- Product Dropzone -->
-        <label class="dropzone" [class.dropzone--filled]="!!api.sourceImageDataUrl()">
+        <label class="dropzone" [class.dropzone--filled]="!!workspace.sourceImageDataUrl()">
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
             hidden
             (change)="onProductSelected($event)"
           />
-          @if (api.sourceImageDataUrl(); as preview) {
+          @if (workspace.sourceImageDataUrl(); as preview) {
             <img [src]="preview" alt="Uploaded product preview" class="dropzone__img" />
             <div class="dropzone__overlay">
               <span class="ss-pill ss-pill--verified">
@@ -62,14 +62,14 @@
 
         <!-- Reference Ad Style Dropzone -->
         <div class="dropzone-wrap">
-          <label class="dropzone" [class.dropzone--filled]="!!api.styleRefDataUrl()">
+          <label class="dropzone" [class.dropzone--filled]="!!workspace.styleRefDataUrl()">
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               hidden
               (change)="onStyleSelected($event)"
             />
-            @if (api.styleRefDataUrl(); as refImg) {
+            @if (workspace.styleRefDataUrl(); as refImg) {
               <img [src]="refImg" alt="Reference ad style preview" class="dropzone__img" />
               <div class="dropzone__overlay">
                 <span class="ss-pill ss-pill--accent">
@@ -85,7 +85,7 @@
               </div>
             }
           </label>
-          @if (api.styleRefDataUrl()) {
+          @if (workspace.styleRefDataUrl()) {
             <button type="button" class="clear-link" (click)="clearStyleRef()">Remove style reference</button>
           }
         </div>
@@ -114,7 +114,7 @@
         <button
           type="button"
           class="ss-btn"
-          [disabled]="busy() || !api.sourceImageBase64()"
+          [disabled]="busy() || !workspace.sourceImageBase64()"
           (click)="launchFromUpload('/studio')"
         >
           Open Visual Ad Studio
@@ -130,7 +130,7 @@
           <h2 class="panel-title">Instagram Business Feed</h2>
         </div>
         <span class="ss-pill">
-          {{ api.health()?.engines?.instagram_graph_connected ? 'Live Graph API' : 'Sandbox Studio' }}
+          {{ workspace.health()?.engines?.instagram_graph_connected ? 'Live Graph API' : 'Sandbox Studio' }}
         </span>
       </div>
 
@@ -140,7 +140,7 @@
       </p>
 
       <div class="feed-list">
-        @for (post of api.demoPosts(); track post.id) {
+        @for (post of workspace.demoPosts(); track post.id) {
           <article class="feed-card">
             @if (post.preview_data_url || post.media_url; as imgSrc) {
               <img [src]="imgSrc" [alt]="post.title || 'Instagram post'" class="feed-card__img" />

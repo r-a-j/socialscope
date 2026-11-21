@@ -6,7 +6,7 @@ import {
   ListingField,
   MarketplaceId,
 } from '../../core/models/studio.models';
-import { StudioApiService } from '../../core/services/studio-api.service';
+import { WorkspaceStore } from '../../core/store/workspace.store';
 
 @Component({
   selector: 'app-workbench-page',
@@ -17,7 +17,7 @@ import { StudioApiService } from '../../core/services/studio-api.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WorkbenchPage {
-  readonly api = inject(StudioApiService);
+  readonly workspace = inject(WorkspaceStore);
 
   readonly marketplaces: { id: MarketplaceId; label: string }[] = [
     { id: 'amazon', label: 'Amazon SP-API' },
@@ -31,24 +31,16 @@ export class WorkbenchPage {
   readonly saving = signal(false);
 
   readonly formattedPayload = computed(() => {
-    const val = this.api.activeValidation();
+    const val = this.workspace.activeValidation();
     return val ? JSON.stringify(val.api_payload, null, 2) : '';
   });
 
-  readonly heroPreviewSrc = computed(() => {
-    const studio = this.api.studioResult();
-    if (studio) {
-      return `data:${studio.mime_type};base64,${studio.image_base64}`;
-    }
-    return this.api.sourceImageDataUrl();
-  });
-
   getMarketplaceScore(mp: MarketplaceId): number | null {
-    return this.api.validations()[mp]?.ready_score_pct ?? null;
+    return this.workspace.validations()[mp]?.ready_score_pct ?? null;
   }
 
   selectMarketplace(mp: MarketplaceId): void {
-    this.api.selectedMarketplace.set(mp);
+    this.workspace.selectMarketplace(mp);
   }
 
   getDisplayValue(field: ListingField): string {
@@ -62,7 +54,7 @@ export class WorkbenchPage {
   }
 
   async applyFieldEdit(fieldKey: string, rawValue: string): Promise<void> {
-    const cur = this.api.activeProduct();
+    const cur = this.workspace.activeProduct();
     if (!cur) return;
 
     const updated: CanonicalProduct = {
@@ -90,10 +82,9 @@ export class WorkbenchPage {
       (updated as unknown as Record<string, unknown>)[fieldKey] = rawValue;
     }
 
-    this.api.activeProduct.set(updated);
     this.saving.set(true);
     try {
-      await this.api.revalidateActiveProduct();
+      await this.workspace.updateProductAndRevalidate(updated);
     } finally {
       this.saving.set(false);
     }
@@ -108,11 +99,11 @@ export class WorkbenchPage {
     const json = this.formattedPayload();
     if (!json) return;
     await navigator.clipboard.writeText(json).catch(() => undefined);
-    this.flashToast(`Copied ${this.api.activeValidation()?.display_name} API payload JSON.`);
+    this.flashToast(`Copied ${this.workspace.activeValidation()?.display_name} API payload JSON.`);
   }
 
   downloadCsv(): void {
-    const val = this.api.activeValidation();
+    const val = this.workspace.activeValidation();
     if (!val?.csv_preview) return;
     const blob = new Blob([val.csv_preview], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);

@@ -10,7 +10,7 @@
         />
         <div class="brand-lockup__text">
           <span class="brand-lockup__name">Social <em>Scope</em></span>
-          <span class="brand-lockup__tag">{{ api.brandDNA().tagline }}</span>
+          <span class="brand-lockup__tag">{{ brand.dna().tagline }}</span>
         </div>
       </a>
 
@@ -23,7 +23,7 @@
           >
             <span class="rail-link__dot" aria-hidden="true"></span>
             <span>{{ item.label }}</span>
-            @if (item.path === '/listings' && api.activeValidation(); as val) {
+            @if (item.path === '/listings' && workspace.activeValidation(); as val) {
               <span class="rail-link__badge">{{ val.ready_score_pct }}%</span>
             }
           </a>
@@ -42,8 +42,8 @@
         </div>
       </div>
 
-      <button type="button" class="theme-switch" (click)="api.toggleTheme()">
-        <span>{{ api.theme() === 'dark' ? 'Switch to Gallery Light' : 'Switch to Obsidian Dark' }}</span>
+      <button type="button" class="theme-switch" (click)="brand.toggleTheme()">
+        <span>{{ brand.theme() === 'dark' ? 'Switch to Gallery Light' : 'Switch to Obsidian Dark' }}</span>
         <span class="theme-switch__swatch" aria-hidden="true"></span>
       </button>
     </div>
@@ -62,10 +62,10 @@
         <button
           type="button"
           class="mobile-theme-btn"
-          (click)="api.toggleTheme()"
+          (click)="brand.toggleTheme()"
           [attr.aria-label]="'Toggle theme'"
         >
-          {{ api.theme() === 'dark' ? 'Light' : 'Dark' }}
+          {{ brand.theme() === 'dark' ? 'Light' : 'Dark' }}
         </button>
       </div>
     </header>
@@ -74,7 +74,7 @@
       <router-outlet></router-outlet>
     </main>
 
-    <!-- Mobile Bottom Tab Bar (Capacitor Android / iOS Native Ergonomics) -->
+    <!-- Mobile Bottom Tab Bar (Capacitor Android / Future iOS) -->
     <nav class="mobile-tabs" aria-label="Mobile navigation">
       @for (item of navItems; track item.path) {
         <a

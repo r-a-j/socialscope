@@ -12,6 +12,11 @@
 
 html,
 body {
+  position: static !important;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  height: auto !important;
+  min-height: 100%;
   margin: 0;
   padding: 0;
   background: var(--ss-canvas);
@@ -98,6 +103,8 @@ h3,
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+  white-space: nowrap;
+  flex-shrink: 0;
   padding: 0.28rem 0.72rem;
   border-radius: 999px;
   font-family: var(--ss-font-mono);

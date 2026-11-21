@@ -1,7 +1,7 @@
 <section class="brand">
   <header class="brand__header">
     <div>
-      <span class="ss-eyebrow">Official Brand Book · Offline-First Dexie Store</span>
+      <span class="ss-eyebrow">Official Brand Book · RxDB 17 + NgRx SignalStore</span>
       <h1 class="brand__title">Brand DNA &amp; Engine Diagnostics</h1>
       <p class="brand__sub">
         Configure your palette, typography, lighting direction, and EU GPSR defaults once so every
@@ -22,7 +22,7 @@
     <div class="save-banner">{{ note }}</div>
   }
 
-  @let dna = api.brandDNA();
+  @let dna = brand.dna();
   <div class="brand__grid">
     <!-- Left: Brand Identity & Swatches -->
     <div class="ss-card brand-card">
@@ -150,8 +150,20 @@
           </button>
         </div>
 
-        @if (api.health(); as h) {
+        @if (workspace.health(); as h) {
           <div class="engine-list">
+            <div class="engine-row">
+              <span>RxDB 17 (Dexie IndexedDB)</span>
+              <span class="ss-pill ss-pill--verified">
+                {{
+                  brand.rxdbReady()
+                    ? 'Mounted (' +
+                      workspace.savedDrafts().length +
+                      (workspace.savedDrafts().length === 1 ? ' draft)' : ' drafts)')
+                    : 'Initializing'
+                }}
+              </span>
+            </div>
             <div class="engine-row">
               <span>Google Gemini ({{ h.engines.gemini_image_model }})</span>
               <span

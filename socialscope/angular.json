@@ -33,6 +33,11 @@
               "src/global.scss"
             ],
             "scripts": [],
+            "allowedCommonJsDependencies": [
+              "ajv",
+              "ajv-formats",
+              "js-sha256"
+            ],
             "browser": "src/main.ts"
           },
           "configurations": {
