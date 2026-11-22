@@ -1,4 +1,4 @@
-"""Official Meta Instagram Graph API integration (Business/Creator only, zero scraping)."""
+"""Official Meta Instagram Graph API integration (Business/Creator only)."""
 
 from __future__ import annotations
 

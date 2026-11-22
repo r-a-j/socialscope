@@ -34,6 +34,7 @@ from app.services.demo_fixtures import DEMO_FIXTURES
 from app.services.gemini_service import (
     GeminiImageQuotaUnavailableError,
     build_heuristic_extraction,
+    default_scene_presets_for_scale,
     distill_ad_style_prompt,
     extract_product_with_gemini,
     generate_studio_image_with_gemini,
@@ -88,7 +89,12 @@ async def health(settings: SettingsDep) -> dict[str, Any]:
             "comfyui_online": comfy_online,
             "comfyui_base_url": settings.comfyui_base_url if comfy_online else None,
             "comfyui_gpu": caps.get("gpu_name") if comfy_online else None,
-            "comfyui_checkpoint": caps.get("active_checkpoint") if comfy_online else None,
+            "comfyui_checkpoint": (
+                caps.get("kontext_unet") if caps.get("kontext_ready") else caps.get("active_checkpoint")
+            )
+            if comfy_online
+            else None,
+            "comfyui_kontext_ready": bool(caps.get("kontext_ready")) if comfy_online else False,
             "comfyui_rmbg_ready": bool(caps.get("has_rmbg")) if comfy_online else False,
             "instagram_graph_connected": settings.has_instagram,
             "demo_mode_enabled": settings.allow_demo_mode,
@@ -320,6 +326,7 @@ async def _run_studio_generation(
                 continue
 
             try:
+                comfy_caps = await comfy.get_capabilities()
                 style_cue = ""
                 if req.mode == "ad_style_transfer" and style_bytes is not None:
                     await _send("cutout", 12, "Distilling reference ad lighting & mood (Gemini Vision)", "Analyzing palette, surface & shadows", "comfyui")
@@ -332,14 +339,46 @@ async def _run_studio_generation(
                     if style_cue:
                         notes.append("Distilled reference ad art direction via Gemini Vision.")
 
-                scene_parts = [
-                    "minimalist luxury studio scene with clean uncluttered background",
-                    req.custom_prompt.strip(),
-                    style_cue,
-                    req.brand_dna.lighting_style,
-                    "empty architectural backdrop behind subject, realistic soft grounded contact shadow directly beneath the object on the surface, medium-format commercial photography, shallow depth of field, natural color harmony",
-                ]
-                prompt = ", ".join(p for p in scene_parts if p)
+                fallback_scene = default_scene_presets_for_scale(req.product_scale)[0].prompt
+                direction = req.custom_prompt.strip() or style_cue or fallback_scene
+
+                if comfy_caps.get("kontext_ready"):
+                    # True 3D instruction-based FLUX.1-Kontext editing & physical relighting
+                    if req.mode == "amazon_white_hero":
+                        prompt = (
+                            f"Keep this exact {req.product_title} from the input photo completely unchanged in geometry, "
+                            "colors, brand logos, and fine details. Cleanly remove the entire original background including "
+                            "any clutter visible through spokes, handles, or openings. Place the product centered on a pure "
+                            "solid seamless white (#FFFFFF) studio background filling roughly 85% of the frame with even "
+                            "commercial studio lighting and only a subtle soft grounded contact shadow beneath it. "
+                            "Zero extra props, zero text, zero watermarks."
+                        )
+                    else:
+                        scale_ground = (
+                            "standing upright on the real full-size architectural floor or ground surface at true life-size scale"
+                            if req.product_scale == "large_floor"
+                            else "resting naturally on the surface at accurate physical scale"
+                        )
+                        prompt = (
+                            f"Keep this exact {req.product_title} from the input photo completely unchanged in shape, colors, "
+                            "brand markings, and physical details, while completely replacing the entire original background "
+                            "(including through all gaps and openings) and physically relighting the product to match the new scene. "
+                            f"{direction}. {style_cue + '. ' if style_cue and style_cue != direction else ''}"
+                            f"Position the product {scale_ground} with matched camera perspective, crisp realistic cast shadows, "
+                            "and natural matching light reflections across its frame and surfaces. "
+                            f"Brand lighting mood: {req.brand_dna.lighting_style}. "
+                            "Clean uncluttered background with generous negative space, commercial medium-format photograph, zero text or watermarks."
+                        )
+                else:
+                    # Legacy SDXL masked outpainting prompt (scene-only to avoid duplicate objects)
+                    scene_parts = [
+                        "minimalist luxury studio scene with clean uncluttered background",
+                        direction,
+                        style_cue if style_cue != direction else "",
+                        req.brand_dna.lighting_style,
+                        "empty architectural backdrop behind subject, realistic soft grounded contact shadow directly beneath the object on the surface, medium-format commercial photography, shallow depth of field, natural color harmony",
+                    ]
+                    prompt = ", ".join(p for p in scene_parts if p)
 
                 rendered_bytes, workflow_template = await comfy.run_workflow(
                     mode=req.mode,

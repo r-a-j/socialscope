@@ -1,16 +1,19 @@
 <section class="intake">
   <header class="intake__header">
     <div>
-      <span class="ss-eyebrow">Official Intake · Zero Scraping</span>
+      <span class="ss-eyebrow">Official Intake</span>
       <h1 class="intake__title">Snap once. <em>Sell everywhere.</em></h1>
       <p class="intake__sub">
-        Start from an official Instagram Business post or drop a product photo and reference ad screenshot.
-        Every image is screened locally on-device with MobileNetV2 ONNX before anything leaves your device.
+        Start from an official Instagram Business post or drop a product photo
+        and reference ad screenshot. Every image is screened locally on-device
+        with MobileNetV2 ONNX before anything leaves your device.
       </p>
     </div>
 
     <div class="intake__pills">
-      <span class="ss-pill ss-pill--accent">Amazon · Shopify · eBay · Etsy</span>
+      <span class="ss-pill ss-pill--accent"
+        >Amazon · Shopify · eBay · Etsy</span
+      >
       <span class="ss-pill ss-pill--verified">
         {{ safety.modelReady() ? 'ONNX Shield Ready' : 'Pre-Flight Guard' }}
       </span>
@@ -18,21 +21,19 @@
   </header>
 
   @if (busy()) {
-    <div class="extract-progress" role="status" aria-live="polite">
-      <div class="extract-progress__row">
-        <span>{{ busyStage() || 'Processing product...' }}</span>
-        <span class="font-mono">{{ busyElapsed().toFixed(1) }}s</span>
-      </div>
-      <div class="extract-progress__track">
-        <div class="extract-progress__sweep"></div>
-      </div>
+  <div class="extract-progress" role="status" aria-live="polite">
+    <div class="extract-progress__row">
+      <span>{{ busyStage() || 'Processing product...' }}</span>
+      <span class="font-mono">{{ busyElapsed().toFixed(1) }}s</span>
     </div>
-  }
-
-  @if (errorBanner(); as msg) {
-    <div class="alert-banner" role="alert">
-      <strong>Safety / Validation Notice:</strong> {{ msg }}
+    <div class="extract-progress__track">
+      <div class="extract-progress__sweep"></div>
     </div>
+  </div>
+  } @if (errorBanner(); as msg) {
+  <div class="alert-banner" role="alert">
+    <strong>Safety / Validation Notice:</strong> {{ msg }}
+  </div>
   }
 
   <div class="intake__grid">
@@ -63,19 +64,29 @@
             (change)="onProductSelected($event)"
           />
           @if (workspace.sourceImageDataUrl(); as preview) {
-            <img [src]="preview" alt="Uploaded product preview" class="dropzone__img" />
-            <div class="dropzone__overlay">
-              <span class="ss-pill ss-pill--verified">
-                ONNX Safe @if (productScan()?.durationMs) { · {{ productScan()?.durationMs }} ms }
-              </span>
-              <span class="dropzone__meta">{{ productMeta() || 'Ready for Studio' }}</span>
-            </div>
+          <img
+            [src]="preview"
+            alt="Uploaded product preview"
+            class="dropzone__img"
+          />
+          <div class="dropzone__overlay">
+            <span class="ss-pill ss-pill--verified">
+              ONNX Safe @if (productScan()?.durationMs) { · {{
+              productScan()?.durationMs }} ms }
+            </span>
+            <span class="dropzone__meta"
+              >{{ productMeta() || 'Ready for Studio' }}</span
+            >
+          </div>
           } @else {
-            <div class="dropzone__empty">
-              <span class="dropzone__badge">Required</span>
-              <strong class="dropzone__label">1. Product Photo</strong>
-              <span class="dropzone__hint">Drag &amp; drop or tap to upload a smartphone or studio shot</span>
-            </div>
+          <div class="dropzone__empty">
+            <span class="dropzone__badge">Required</span>
+            <strong class="dropzone__label">1. Product Photo</strong>
+            <span class="dropzone__hint"
+              >Drag &amp; drop or tap to upload a smartphone or studio
+              shot</span
+            >
+          </div>
           }
         </label>
 
@@ -96,29 +107,40 @@
               (change)="onStyleSelected($event)"
             />
             @if (workspace.styleRefDataUrl(); as refImg) {
-              <img [src]="refImg" alt="Reference ad style preview" class="dropzone__img" />
-              <div class="dropzone__overlay">
-                <span class="ss-pill ss-pill--accent">
-                  Style Locked @if (styleScan()?.durationMs) { · {{ styleScan()?.durationMs }} ms }
-                </span>
-                <span class="dropzone__meta">{{ styleMeta() }}</span>
-              </div>
+            <img
+              [src]="refImg"
+              alt="Reference ad style preview"
+              class="dropzone__img"
+            />
+            <div class="dropzone__overlay">
+              <span class="ss-pill ss-pill--accent">
+                Style Locked @if (styleScan()?.durationMs) { · {{
+                styleScan()?.durationMs }} ms }
+              </span>
+              <span class="dropzone__meta">{{ styleMeta() }}</span>
+            </div>
             } @else {
-              <div class="dropzone__empty">
-                <span class="dropzone__badge dropzone__badge--opt">Optional</span>
-                <strong class="dropzone__label">2. Reference Ad Style</strong>
-                <span class="dropzone__hint">Drop any ad screenshot to emulate its lighting &amp; mood</span>
-              </div>
+            <div class="dropzone__empty">
+              <span class="dropzone__badge dropzone__badge--opt">Optional</span>
+              <strong class="dropzone__label">2. Reference Ad Style</strong>
+              <span class="dropzone__hint"
+                >Drop any ad screenshot to emulate its lighting &amp; mood</span
+              >
+            </div>
             }
           </label>
           @if (workspace.styleRefDataUrl()) {
-            <button type="button" class="clear-link" (click)="clearStyleRef()">Remove style reference</button>
+          <button type="button" class="clear-link" (click)="clearStyleRef()">
+            Remove style reference
+          </button>
           }
         </div>
       </div>
 
       <div class="field-block">
-        <label class="field-label" for="captionInput">Product Caption or Notes</label>
+        <label class="field-label" for="captionInput"
+          >Product Caption or Notes</label
+        >
         <textarea
           id="captionInput"
           class="ss-textarea"
@@ -135,7 +157,8 @@
           [disabled]="busy()"
           (click)="launchFromUpload('/listings')"
         >
-          {{ busy() ? 'Extracting & Validating...' : 'Extract 4-Marketplace Listing' }}
+          {{ busy() ? 'Extracting & Validating...' : 'Extract 4-Marketplace
+          Listing' }}
         </button>
         <button
           type="button"
@@ -156,106 +179,117 @@
           <h2 class="panel-title">Instagram Business Feed</h2>
         </div>
         <span class="ss-pill">
-          {{ workspace.health()?.engines?.instagram_graph_connected ? 'Live Graph API' : 'Sandbox Studio' }}
+          {{ workspace.health()?.engines?.instagram_graph_connected ? 'Live
+          Graph API' : 'Sandbox Studio' }}
         </span>
       </div>
 
       <p class="panel-desc">
-        Pick any authorized Instagram Business post below to auto-extract structured fields across
-        Amazon SP-API, Shopify, eBay, and Etsy, or open straight into the Visual Ad Studio.
+        Pick any authorized Instagram Business post below to auto-extract
+        structured fields across Amazon SP-API, Shopify, eBay, and Etsy, or open
+        straight into the Visual Ad Studio.
       </p>
 
       <div class="feed-list">
         @for (post of workspace.demoPosts(); track post.id) {
-          <article class="feed-card">
-            @if (post.preview_data_url || post.media_url; as imgSrc) {
-              <img [src]="imgSrc" [alt]="post.title || 'Instagram post'" class="feed-card__img" />
-            }
-            <div class="feed-card__body">
-              <div class="feed-card__meta">
-                <span class="feed-card__handle">{{ post.instagram_handle }}</span>
-                <span class="feed-card__time">{{ post.posted_at }}</span>
-              </div>
-              <h3 class="feed-card__title">{{ post.title || 'Instagram Product Post' }}</h3>
-              <p class="feed-card__caption">{{ post.caption }}</p>
-              <div class="feed-card__actions">
-                <button
-                  type="button"
-                  class="ss-btn ss-btn--primary ss-btn--sm"
-                  [disabled]="busy()"
-                  (click)="loadDemoPost(post, '/listings')"
-                >
-                  Review 4 Marketplaces
-                </button>
-                <button
-                  type="button"
-                  class="ss-btn ss-btn--sm"
-                  [disabled]="busy()"
-                  (click)="loadDemoPost(post, '/studio')"
-                >
-                  Open in Studio
-                </button>
-              </div>
+        <article class="feed-card">
+          @if (post.preview_data_url || post.media_url; as imgSrc) {
+          <img
+            [src]="imgSrc"
+            [alt]="post.title || 'Instagram post'"
+            class="feed-card__img"
+          />
+          }
+          <div class="feed-card__body">
+            <div class="feed-card__meta">
+              <span class="feed-card__handle">{{ post.instagram_handle }}</span>
+              <span class="feed-card__time">{{ post.posted_at }}</span>
             </div>
-          </article>
+            <h3 class="feed-card__title">
+              {{ post.title || 'Instagram Product Post' }}
+            </h3>
+            <p class="feed-card__caption">{{ post.caption }}</p>
+            <div class="feed-card__actions">
+              <button
+                type="button"
+                class="ss-btn ss-btn--primary ss-btn--sm"
+                [disabled]="busy()"
+                (click)="loadDemoPost(post, '/listings')"
+              >
+                Review 4 Marketplaces
+              </button>
+              <button
+                type="button"
+                class="ss-btn ss-btn--sm"
+                [disabled]="busy()"
+                (click)="loadDemoPost(post, '/studio')"
+              >
+                Open in Studio
+              </button>
+            </div>
+          </div>
+        </article>
         }
       </div>
     </div>
   </div>
 
   @if (workspace.savedDrafts().length) {
-    <div class="ss-card intake-panel drafts-panel">
-      <div class="panel-head">
-        <div>
-          <span class="ss-eyebrow">03 · Local-First RxDB 17 Persistence</span>
-          <h2 class="panel-title">Recent Saved Drafts</h2>
-        </div>
-        <span class="ss-pill ss-pill--verified">
-          {{ workspace.savedDrafts().length }}
-          {{ workspace.savedDrafts().length === 1 ? 'Draft' : 'Drafts' }} Cached
-        </span>
+  <div class="ss-card intake-panel drafts-panel">
+    <div class="panel-head">
+      <div>
+        <span class="ss-eyebrow">03 · Local-First RxDB 17 Persistence</span>
+        <h2 class="panel-title">Recent Saved Drafts</h2>
       </div>
-
-      <div class="drafts-grid">
-        @for (draft of workspace.savedDrafts(); track draft.id) {
-          <article class="draft-card">
-            @if (draft.hero_image_data_url || draft.source_image_data_url; as thumb) {
-              <img [src]="thumb" [alt]="draft.title" class="draft-card__img" />
-            } @else {
-              <div class="draft-card__placeholder font-mono">{{ draft.category }}</div>
-            }
-            <div class="draft-card__body">
-              <span class="draft-card__cat font-mono">{{ draft.category }}</span>
-              <h3 class="draft-card__title">{{ draft.title }}</h3>
-              <div class="draft-card__actions">
-                <button
-                  type="button"
-                  class="ss-btn ss-btn--primary ss-btn--sm"
-                  [disabled]="busy()"
-                  (click)="openSavedDraft(draft, '/listings')"
-                >
-                  Resume
-                </button>
-                <button
-                  type="button"
-                  class="ss-btn ss-btn--sm"
-                  [disabled]="busy()"
-                  (click)="openSavedDraft(draft, '/studio')"
-                >
-                  Studio
-                </button>
-                <button
-                  type="button"
-                  class="clear-link"
-                  (click)="removeSavedDraft(draft.id)"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          </article>
-        }
-      </div>
+      <span class="ss-pill ss-pill--verified">
+        {{ workspace.savedDrafts().length }} {{ workspace.savedDrafts().length
+        === 1 ? 'Draft' : 'Drafts' }} Cached
+      </span>
     </div>
+
+    <div class="drafts-grid">
+      @for (draft of workspace.savedDrafts(); track draft.id) {
+      <article class="draft-card">
+        @if (draft.hero_image_data_url || draft.source_image_data_url; as thumb)
+        {
+        <img [src]="thumb" [alt]="draft.title" class="draft-card__img" />
+        } @else {
+        <div class="draft-card__placeholder font-mono">
+          {{ draft.category }}
+        </div>
+        }
+        <div class="draft-card__body">
+          <span class="draft-card__cat font-mono">{{ draft.category }}</span>
+          <h3 class="draft-card__title">{{ draft.title }}</h3>
+          <div class="draft-card__actions">
+            <button
+              type="button"
+              class="ss-btn ss-btn--primary ss-btn--sm"
+              [disabled]="busy()"
+              (click)="openSavedDraft(draft, '/listings')"
+            >
+              Resume
+            </button>
+            <button
+              type="button"
+              class="ss-btn ss-btn--sm"
+              [disabled]="busy()"
+              (click)="openSavedDraft(draft, '/studio')"
+            >
+              Studio
+            </button>
+            <button
+              type="button"
+              class="clear-link"
+              (click)="removeSavedDraft(draft.id)"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </article>
+      }
+    </div>
+  </div>
   }
 </section>

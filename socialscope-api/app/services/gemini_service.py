@@ -10,7 +10,154 @@ from typing import Any
 from PIL import Image
 
 from app.config import Settings
-from app.models.listing import BrandDNA, CanonicalProduct, StudioWorkflowMode
+from app.models.listing import (
+    BrandDNA,
+    CanonicalProduct,
+    ProductScale,
+    ScenePreset,
+    StudioWorkflowMode,
+)
+
+
+def default_scene_presets_for_scale(scale: ProductScale) -> list[ScenePreset]:
+    """Physically accurate studio environments matched to real-world object scale."""
+    if scale == "large_floor":
+        return [
+            ScenePreset(
+                label="Architectural Concrete Gallery",
+                prompt=(
+                    "Place this exact product standing naturally on a sunlit smooth brushed concrete floor "
+                    "inside a spacious minimalist architectural showroom, crisp warm morning side-light casting "
+                    "realistic ground shadows across the concrete, clean plaster wall far behind, matching daylight reflections"
+                ),
+            ),
+            ScenePreset(
+                label="Sunlit European Courtyard",
+                prompt=(
+                    "Place this exact product resting naturally on warm sunlit limestone cobblestones in a quiet "
+                    "minimalist European courtyard, golden-hour sunlight casting natural directional shadows on the ground, "
+                    "soft-focus warm sandstone architecture behind, matching golden light reflections on the product"
+                ),
+            ),
+            ScenePreset(
+                label="Seamless Studio Cyclorama",
+                prompt=(
+                    "Place this exact product standing on a clean warm-grey seamless commercial cyclorama studio floor "
+                    "with overhead softbox lighting, crisp rim highlights, realistic grounded floor shadow directly beneath, "
+                    "high-craft editorial lookbook photography"
+                ),
+            ),
+        ]
+    if scale == "apparel":
+        return [
+            ScenePreset(
+                label="Minimalist Showroom",
+                prompt=(
+                    "Present this exact garment in a clean sunlit minimalist fashion atelier with warm limewash walls, "
+                    "soft architectural window daylight, natural fabric folds and soft grounded shadow, editorial lookbook mood"
+                ),
+            ),
+            ScenePreset(
+                label="Editorial Stone Backdrop",
+                prompt=(
+                    "Present this exact garment against a honed travertine architectural backdrop with warm golden side-lighting, "
+                    "crisp fabric texture detail, refined luxury fashion campaign lighting"
+                ),
+            ),
+            ScenePreset(
+                label="Clean Studio Softbox",
+                prompt=(
+                    "Present this exact garment in a bright seamless warm-ivory fashion studio with diffused commercial softbox lighting, "
+                    "true-to-life color accuracy, crisp stitching detail, magazine editorial styling"
+                ),
+            ),
+        ]
+    if scale == "tabletop_small":
+        return [
+            ScenePreset(
+                label="Honed Travertine Pedestal",
+                prompt=(
+                    "Place this exact product resting naturally on a honed warm travertine stone block with crisp morning "
+                    "architectural side-lighting, subtle macro depth of field, warm plaster wall behind, matching warm specular highlights"
+                ),
+            ),
+            ScenePreset(
+                label="Obsidian Acrylic Studio",
+                prompt=(
+                    "Place this exact product on a matte dark obsidian acrylic surface with subtle soft reflection beneath, "
+                    "precision overhead commercial softbox lighting, crisp rim highlights, luxury cosmetic lookbook feel"
+                ),
+            ),
+            ScenePreset(
+                label="Warm Gallery Daylight",
+                prompt=(
+                    "Place this exact product on pale sandstone steps bathed in soft golden-hour window sunlight, "
+                    "delicate leaf shadows far in the background, airy gallery paper tone, matching natural highlights"
+                ),
+            ),
+        ]
+    return [
+        ScenePreset(
+            label="Travertine Plinth",
+            prompt=(
+                "Place this exact product resting naturally on a honed warm travertine stone plinth with crisp morning "
+                "architectural side-lighting, realistic grounded shadow on the stone, warm basalt backdrop, matching warm light reflections"
+            ),
+        ),
+        ScenePreset(
+            label="Brushed Concrete Studio",
+            prompt=(
+                "Place this exact product on a raw brushed concrete pedestal with dramatic directional studio rim light, "
+                "moody warm charcoal studio backdrop, realistic contact shadow and matching surface reflections"
+            ),
+        ),
+        ScenePreset(
+            label="Gallery Daylight",
+            prompt=(
+                "Place this exact product resting on pale sandstone steps with natural golden-hour window shadows, "
+                "airy gallery atmosphere, clean upper negative space, realistic grounded shadows and matching daylight"
+            ),
+        ),
+    ]
+
+
+def _clean_word_truncate(text: str, max_len: int) -> str:
+    clean = " ".join(text.split()).strip()
+    if len(clean) <= max_len:
+        return clean
+    cut = clean[:max_len].rsplit(" ", 1)[0].strip(" -–—,:;")
+    return cut or clean[:max_len].strip()
+
+
+def infer_product_scale(category: str, text: str) -> ProductScale:
+    hay = f"{category} {text}".lower()
+    if any(
+        k in hay
+        for k in (
+            "bike",
+            "bicycle",
+            "mtb",
+            "scooter",
+            "chair",
+            "sofa",
+            "table",
+            "desk",
+            "cabinet",
+            "luggage",
+            "suitcase",
+            "guitar",
+            "stroller",
+            "treadmill",
+            "lamp_floor",
+            "furniture",
+        )
+    ):
+        return "large_floor"
+    if any(k in hay for k in ("shirt", "jacket", "hoodie", "dress", "coat", "sweater", "jeans", "apparel", "trouser")):
+        return "apparel"
+    if any(k in hay for k in ("ring", "necklace", "watch", "earring", "serum", "balm", "perfume", "lipstick", "cream", "oil", "jewelry")):
+        return "tabletop_small"
+    return "tabletop_medium"
 
 
 class GeminiImageQuotaUnavailableError(RuntimeError):
@@ -60,6 +207,13 @@ async def extract_product_with_gemini(
         '  "currency": "EUR or USD",\n'
         '  "sku": "",\n'
         '  "tags": ["6 to 10 concise <=20 char Etsy/Shopify search tags"],\n'
+        '  "product_scale": "EXACTLY one of: tabletop_small | tabletop_medium | apparel | large_floor (use large_floor for bikes, furniture, luggage, large sports gear)",\n'
+        '  "ad_headline": "punchy 3 to 5 word agency campaign headline (complete words, NEVER cut mid-word, e.g. Ride Bold. Stand Apart.)",\n'
+        '  "ad_subtext": "crisp 4 to 8 word editorial campaign subtitle (NOT just a single raw material word)",\n'
+        '  "ad_cta": "2 to 3 word call-to-action button label",\n'
+        '  "scene_presets": [\n'
+        '    {"label": "Short 2-3 word scene title", "prompt": "Physically scale-accurate photography direction for THIS exact object (NEVER put a bike or large floor item on a tiny tabletop plinth; describe real floor/ground plane, matching light direction, shadows, and clean negative space)"}\n'
+        '  ],\n'
         '  "field_confidence": {"title": 0.95, "brand": 0.9, "material": 0.85, "color": 0.9, "dimensions_cm": 0.0, "weight_grams": 0.0, "price": 0.0, "sku": 0.0}\n'
         "}"
     )
@@ -96,14 +250,41 @@ async def extract_product_with_gemini(
         raise RuntimeError("Gemini extraction returned empty response across all fallback models.")
 
     data = _extract_json_block(response.text or "{}")
+    title_val = str(data.get("title") or "").strip()
+    cat_val = str(data.get("category") or "HOME_DECOR").strip().upper().replace(" ", "_")
+    raw_scale = str(data.get("product_scale") or "").strip().lower()
+    scale: ProductScale = (
+        raw_scale  # type: ignore[assignment]
+        if raw_scale in ("tabletop_small", "tabletop_medium", "apparel", "large_floor")
+        else infer_product_scale(cat_val, f"{title_val} {caption}")
+    )
+
+    parsed_presets: list[ScenePreset] = []
+    for item in data.get("scene_presets") or []:
+        if isinstance(item, dict) and str(item.get("label") or "").strip() and str(item.get("prompt") or "").strip():
+            parsed_presets.append(
+                ScenePreset(
+                    label=str(item["label"]).strip()[:48],
+                    prompt=str(item["prompt"]).strip()[:600],
+                )
+            )
+    if len(parsed_presets) < 2:
+        parsed_presets = default_scene_presets_for_scale(scale)
+
+    raw_headline = str(data.get("ad_headline") or "").strip()
+    ad_headline = _clean_word_truncate(raw_headline or title_val or "New Studio Release", 42)
+    raw_subtext = str(data.get("ad_subtext") or "").strip()
+    ad_subtext = _clean_word_truncate(raw_subtext or brand_dna.tagline, 80)
+    ad_cta = str(data.get("ad_cta") or "Shop the Collection").strip()[:32]
+
     product = CanonicalProduct(
         source_type="upload",
         source_caption=caption,
-        title=str(data.get("title") or "").strip(),
+        title=title_val,
         brand=str(data.get("brand") or brand_dna.brand_name).strip(),
         description=str(data.get("description") or "").strip(),
         bullet_points=[str(b).strip() for b in (data.get("bullet_points") or []) if str(b).strip()][:5],
-        category=str(data.get("category") or "HOME_DECOR").strip().upper().replace(" ", "_"),
+        category=cat_val,
         color=str(data.get("color") or "").strip(),
         material=str(data.get("material") or "").strip(),
         dimensions_cm=str(data.get("dimensions_cm") or "").strip(),
@@ -113,6 +294,11 @@ async def extract_product_with_gemini(
         sku=str(data.get("sku") or "").strip(),
         tags=[str(t).strip()[:20] for t in (data.get("tags") or []) if str(t).strip()][:13],
         gpsr_contact=brand_dna.gpsr_responsible_party,
+        product_scale=scale,
+        ad_headline=ad_headline,
+        ad_subtext=ad_subtext,
+        ad_cta=ad_cta,
+        scene_presets=parsed_presets[:4],
         field_confidence={
             str(k): float(max(0.0, min(1.0, float(v))))
             for k, v in (data.get("field_confidence") or {}).items()
@@ -164,6 +350,7 @@ def build_heuristic_extraction(
     if len(bullets) < 3:
         bullets.append(f"Designed under {brand_dna.brand_name} quality and visual consistency guidelines")
 
+    scale = infer_product_scale(category, f"{title} {clean}")
     return CanonicalProduct(
         source_type="upload",
         source_caption=clean,
@@ -179,6 +366,11 @@ def build_heuristic_extraction(
         sku="",
         tags=hashtags[:10] if hashtags else [category.lower().replace("_", " "), "artisan", "small batch"],
         gpsr_contact=brand_dna.gpsr_responsible_party,
+        product_scale=scale,
+        ad_headline=_clean_word_truncate(title, 36),
+        ad_subtext=_clean_word_truncate(f"{material} · {brand_dna.tagline}" if material else brand_dna.tagline, 72),
+        ad_cta="Shop the Collection",
+        scene_presets=default_scene_presets_for_scale(scale),
         field_confidence={
             "title": 0.84 if clean else 0.5,
             "brand": 0.90,

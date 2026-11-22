@@ -2,6 +2,13 @@ export type MarketplaceId = 'amazon' | 'shopify' | 'ebay' | 'etsy';
 export type ConfidenceStatus = 'verified' | 'needs_review' | 'missing_required';
 export type StudioWorkflowMode = 'amazon_white_hero' | 'ad_style_transfer' | 'lifestyle_studio';
 export type StudioEnginePreference = 'auto' | 'gemini' | 'comfyui' | 'local_fallback';
+export type ProductScale = 'tabletop_small' | 'tabletop_medium' | 'apparel' | 'large_floor';
+export type OverlayLayoutMode = 'clean' | 'card' | 'top' | 'bottom';
+
+export interface ScenePreset {
+  label: string;
+  prompt: string;
+}
 
 export interface BrandDNA {
   brand_name: string;
@@ -74,6 +81,11 @@ export interface CanonicalProduct {
   when_made: string;
   gpsr_contact: string;
   image_urls: string[];
+  product_scale?: ProductScale;
+  ad_headline?: string;
+  ad_subtext?: string;
+  ad_cta?: string;
+  scene_presets?: ScenePreset[];
   field_confidence: Record<string, number>;
 }
 
@@ -148,6 +160,7 @@ export interface HealthResponse {
     comfyui_base_url: string | null;
     comfyui_gpu?: string | null;
     comfyui_checkpoint?: string | null;
+    comfyui_kontext_ready?: boolean;
     comfyui_rmbg_ready?: boolean;
     instagram_graph_connected: boolean;
     demo_mode_enabled: boolean;
@@ -187,4 +200,5 @@ export interface CreativeOverlayState {
   accentColor: string;
   textColor: string;
   position: 'top' | 'bottom';
+  layout: OverlayLayoutMode;
 }

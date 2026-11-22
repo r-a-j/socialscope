@@ -10,6 +10,7 @@ import {
   HealthResponse,
   MarketplaceId,
   MarketplaceValidationResult,
+  ProductScale,
   StudioEnginePreference,
   StudioGenerateResponse,
   StudioProgressEvent,
@@ -64,6 +65,7 @@ export class ApiClientService {
     style_reference_base64: string | null;
     style_reference_mime_type: string | null;
     product_title: string;
+    product_scale?: ProductScale;
     custom_prompt: string;
     aspect_ratio: '1:1' | '4:5' | '9:16';
     brand_dna: BrandDNA;
@@ -83,6 +85,7 @@ export class ApiClientService {
       style_reference_base64: string | null;
       style_reference_mime_type: string | null;
       product_title: string;
+      product_scale?: ProductScale;
       custom_prompt: string;
       aspect_ratio: '1:1' | '4:5' | '9:16';
       brand_dna: BrandDNA;

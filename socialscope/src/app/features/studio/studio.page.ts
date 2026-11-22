@@ -10,6 +10,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
   CreativeOverlayState,
+  OverlayLayoutMode,
+  ScenePreset,
   StudioEnginePreference,
   StudioWorkflowMode,
 } from '../../core/models/studio.models';
@@ -40,38 +42,20 @@ export class StudioPage {
   readonly exportStatus = signal<string>('');
   private elapsedTimer: ReturnType<typeof setInterval> | null = null;
 
-  readonly artPresets: { label: string; mode: StudioWorkflowMode; prompt: string }[] = [
-    {
-      label: 'Travertine Plinth',
-      mode: 'lifestyle_studio',
-      prompt:
-        'Set on a honed warm travertine stone plinth with crisp morning architectural side-lighting, soft long shadow, shallow medium-format depth of field, warm basalt backdrop',
-    },
-    {
-      label: 'Gallery Daylight',
-      mode: 'lifestyle_studio',
-      prompt:
-        'Natural golden-hour sunlight casting soft window shadows across pale sandstone steps, airy warm gallery paper backdrop, generous upper negative space',
-    },
-    {
-      label: 'Obsidian Mirror',
-      mode: 'lifestyle_studio',
-      prompt:
-        'Dark obsidian matte acrylic podium with subtle surface reflection, precision overhead softbox lighting, crisp rim highlights, luxury lookbook campaign feel',
-    },
-    {
-      label: 'Brushed Concrete',
-      mode: 'lifestyle_studio',
-      prompt:
-        'Shot on a raw brushed concrete pedestal with dramatic directional rim light, moody warm charcoal studio backdrop, sharp commercial campaign aesthetic',
-    },
-    {
-      label: 'Botanical Sandstone',
-      mode: 'lifestyle_studio',
-      prompt:
-        'Warm sandstone surface with subtle eucalyptus leaf shadows cast across a plaster wall, soft afternoon Mediterranean sunbeam, organic editorial craft mood',
-    },
+  readonly layoutModes: { id: OverlayLayoutMode; label: string }[] = [
+    { id: 'card', label: 'Split Card' },
+    { id: 'clean', label: 'Clean Photo' },
+    { id: 'top', label: 'Top Band' },
+    { id: 'bottom', label: 'Bottom Scrim' },
   ];
+
+  readonly scaleBadgeLabel = computed(() => {
+    const s = this.workspace.activeProductScale();
+    if (s === 'large_floor') return 'Scale: Full-Size Floor';
+    if (s === 'apparel') return 'Scale: Apparel';
+    if (s === 'tabletop_small') return 'Scale: Macro Tabletop';
+    return 'Scale: Studio Tabletop';
+  });
 
   readonly displayedImage = computed(() => {
     if (this.comparingOriginal() && this.workspace.sourceImageDataUrl()) {
@@ -92,12 +76,14 @@ export class StudioPage {
 
   readonly pipelineSteps = [
     { key: 'routing', label: '1. Route' },
-    { key: 'cutout', label: '2. Cutout' },
-    { key: 'sampling', label: '3. Render' },
+    { key: 'cutout', label: '2. Prep' },
+    { key: 'sampling', label: '3. Relight' },
     { key: 'compliance', label: '4. Verify' },
   ] as const;
 
-  readonly showCreativeLayers = computed(() => this.mode() !== 'amazon_white_hero');
+  readonly showCreativeLayers = computed(
+    () => this.mode() !== 'amazon_white_hero' && this.workspace.creativeOverlay().layout !== 'clean',
+  );
 
   readonly activeRouteBadge = computed(() => {
     const h = this.workspace.health()?.engines;
@@ -108,7 +94,11 @@ export class StudioPage {
     if (pref === 'comfyui' || (pref === 'auto' && h?.studio_auto_priority !== 'gemini_first' && h?.comfyui_online)) {
       return {
         tone: h?.comfyui_online ? 'verified' : 'review',
-        text: h?.comfyui_online ? 'Local GPU · RTX Ready' : 'Local GPU · Offline (Will Failover)',
+        text: h?.comfyui_online
+          ? h?.comfyui_kontext_ready
+            ? 'Local GPU · FLUX.1 Kontext'
+            : 'Local GPU · RTX Ready'
+          : 'Local GPU · Offline (Will Failover)',
       };
     }
     if (h?.gemini_configured) {
@@ -159,12 +149,19 @@ export class StudioPage {
     this.workspace.updateOverlay(key, value);
   }
 
-  applyPreset(preset: { label: string; mode: StudioWorkflowMode; prompt: string }): void {
+  applyPreset(preset: ScenePreset): void {
     if (this.mode() === 'amazon_white_hero') {
-      this.mode.set(preset.mode);
+      this.mode.set('lifestyle_studio');
     }
     this.customPrompt.set(preset.prompt);
-    this.exportStatus.set(`Applied "${preset.label}" art direction preset.`);
+    this.exportStatus.set(`Applied "${preset.label}" scene direction.`);
+  }
+
+  setLayout(layout: OverlayLayoutMode): void {
+    this.workspace.updateOverlay('layout', layout);
+    if (layout === 'top' || layout === 'bottom') {
+      this.workspace.updateOverlay('position', layout);
+    }
   }
 
   toggleCompareOriginal(): void {
@@ -222,42 +219,55 @@ export class StudioPage {
       img.onerror = () => rej(new Error('Image load error'));
     });
 
+    const ov = this.workspace.creativeOverlay();
+    const isSplitCard = this.showCreativeLayers() && ov.layout === 'card';
+    const imgW = img.naturalWidth || 1080;
+    const imgH = img.naturalHeight || 1080;
+    const cardFooterH = isSplitCard ? Math.round(imgW * 0.28) : 0;
+
     const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth || 1080;
-    canvas.height = img.naturalHeight || 1080;
+    canvas.width = imgW;
+    canvas.height = imgH + cardFooterH;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, imgW, imgH);
 
     if (this.showCreativeLayers()) {
-      const ov = this.workspace.creativeOverlay();
-      const pad = Math.round(canvas.width * 0.065);
-      const isTop = ov.position === 'top';
-      const grad = ctx.createLinearGradient(
-        0,
-        isTop ? 0 : canvas.height * 0.45,
-        0,
-        isTop ? canvas.height * 0.55 : canvas.height,
-      );
-      grad.addColorStop(0, isTop ? 'rgba(15,14,13,0.78)' : 'rgba(15,14,13,0)');
-      grad.addColorStop(1, isTop ? 'rgba(15,14,13,0)' : 'rgba(15,14,13,0.84)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const pad = Math.round(imgW * 0.055);
+      const isTop = ov.layout === 'top';
+
+      if (isSplitCard) {
+        ctx.fillStyle = this.brand.dna().canvas_color || '#0F0E0D';
+        ctx.fillRect(0, imgH, imgW, cardFooterH);
+        ctx.fillStyle = ov.accentColor;
+        ctx.fillRect(0, imgH, imgW, Math.max(3, Math.round(imgW * 0.004)));
+      } else {
+        const grad = ctx.createLinearGradient(
+          0,
+          isTop ? 0 : imgH * 0.52,
+          0,
+          isTop ? imgH * 0.45 : imgH,
+        );
+        grad.addColorStop(0, isTop ? 'rgba(15,14,13,0.82)' : 'rgba(15,14,13,0)');
+        grad.addColorStop(1, isTop ? 'rgba(15,14,13,0)' : 'rgba(15,14,13,0.88)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, imgW, imgH);
+      }
 
       if (ov.showLogo) {
         const brandLabel = this.brand.dna().brand_name || 'Social Scope Studio';
-        const iconSize = Math.round(canvas.width * 0.044);
-        const fontSize = Math.round(canvas.width * 0.022);
+        const iconSize = Math.round(imgW * 0.042);
+        const fontSize = Math.round(imgW * 0.021);
         ctx.font = `600 ${fontSize}px "DM Sans", sans-serif`;
         const labelW = ctx.measureText(brandLabel).width;
-        const pillH = iconSize + Math.round(canvas.width * 0.018);
-        const pillW = iconSize + labelW + Math.round(canvas.width * 0.048);
+        const pillH = iconSize + Math.round(imgW * 0.016);
+        const pillW = iconSize + labelW + Math.round(imgW * 0.046);
         const pillX = pad;
-        const pillY = isTop ? canvas.height - pad - pillH : pad;
+        const pillY = isTop ? imgH - pad - pillH : pad;
 
         ctx.fillStyle = 'rgba(15, 14, 13, 0.72)';
         ctx.strokeStyle = 'rgba(216, 195, 165, 0.38)';
-        ctx.lineWidth = Math.max(1, Math.round(canvas.width * 0.0018));
+        ctx.lineWidth = Math.max(1, Math.round(imgW * 0.0018));
         ctx.beginPath();
         ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
         ctx.fill();
@@ -285,36 +295,43 @@ export class StudioPage {
         ctx.fillStyle = '#FAF7F2';
         ctx.fillText(
           brandLabel,
-          pillX + iconSize + Math.round(canvas.width * 0.024),
+          pillX + iconSize + Math.round(imgW * 0.022),
           pillY + pillH * 0.62,
         );
       }
 
-      let y = isTop ? pad + 56 : canvas.height - pad - (ov.showCta ? 110 : 40);
+      let y = isSplitCard
+        ? imgH + Math.round(cardFooterH * 0.36)
+        : isTop
+          ? pad + 56
+          : imgH - pad - (ov.showCta ? 104 : 36);
+
       if (ov.showHeader && ov.headerText.trim()) {
         ctx.fillStyle = ov.textColor;
-        ctx.font = `600 ${Math.round(canvas.width * 0.058)}px "${ov.fontFamily}", Georgia, serif`;
+        ctx.font = `600 ${Math.round(imgW * (isSplitCard ? 0.046 : 0.052))}px "${ov.fontFamily}", Georgia, serif`;
         ctx.fillText(ov.headerText.trim(), pad, y);
-        y += Math.round(canvas.width * 0.045);
+        y += Math.round(imgW * 0.042);
       }
       if (ov.showSubtext && ov.subtext.trim()) {
         ctx.fillStyle = '#D8C3A5';
-        ctx.font = `500 ${Math.round(canvas.width * 0.026)}px "DM Sans", sans-serif`;
+        ctx.font = `500 ${Math.round(imgW * 0.024)}px "DM Sans", sans-serif`;
         ctx.fillText(ov.subtext.trim(), pad, y);
-        y += Math.round(canvas.width * 0.048);
+        y += Math.round(imgW * 0.042);
       }
       if (ov.showCta && ov.ctaText.trim()) {
         const label = ov.ctaText.trim();
-        ctx.font = `600 ${Math.round(canvas.width * 0.024)}px "DM Sans", sans-serif`;
+        ctx.font = `600 ${Math.round(imgW * 0.022)}px "DM Sans", sans-serif`;
         const tw = ctx.measureText(label).width;
-        const bw = tw + 56;
-        const bh = Math.round(canvas.width * 0.058);
+        const bw = tw + 52;
+        const bh = Math.round(imgW * 0.054);
+        const ctaX = isSplitCard ? imgW - pad - bw : pad;
+        const ctaY = isSplitCard ? imgH + Math.round((cardFooterH - bh) / 2) : y - 14;
         ctx.fillStyle = ov.accentColor;
         ctx.beginPath();
-        ctx.roundRect(pad, y - 16, bw, bh, bh / 2);
+        ctx.roundRect(ctaX, ctaY, bw, bh, bh / 2);
         ctx.fill();
         ctx.fillStyle = '#FAF7F2';
-        ctx.fillText(label, pad + 28, y + bh * 0.42);
+        ctx.fillText(label, ctaX + 26, ctaY + bh * 0.62);
       }
     }
 

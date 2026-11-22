@@ -17,6 +17,8 @@ import {
   HealthResponse,
   MarketplaceId,
   MarketplaceValidationResult,
+  ProductScale,
+  ScenePreset,
   StudioEnginePreference,
   StudioGenerateResponse,
   StudioProgressEvent,
@@ -76,8 +78,75 @@ const initialState: WorkspaceState = {
     accentColor: '#D97757',
     textColor: '#FAF7F2',
     position: 'bottom',
+    layout: 'card',
   },
 };
+
+function cleanWordTruncate(text: string, maxLen: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const cut = clean.slice(0, maxLen);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > 12 ? cut.slice(0, lastSpace) : cut).replace(/[\s\-–,:;]+$/, '');
+}
+
+function defaultPresetsForScale(scale: ProductScale): ScenePreset[] {
+  if (scale === 'large_floor') {
+    return [
+      {
+        label: 'Concrete Showroom',
+        prompt:
+          'Place this exact product standing naturally on a sunlit smooth brushed concrete floor inside a spacious minimalist architectural showroom, crisp warm morning side-light casting realistic ground shadows, clean plaster wall far behind, matching daylight reflections',
+      },
+      {
+        label: 'European Courtyard',
+        prompt:
+          'Place this exact product resting naturally on warm sunlit limestone cobblestones in a quiet minimalist European courtyard, golden-hour sunlight casting natural directional shadows on the ground, soft-focus warm sandstone architecture behind',
+      },
+      {
+        label: 'Studio Cyclorama',
+        prompt:
+          'Place this exact product standing on a clean warm-grey seamless commercial cyclorama studio floor with overhead softbox lighting, crisp rim highlights, realistic grounded floor shadow directly beneath, luxury editorial lookbook photography',
+      },
+    ];
+  }
+  if (scale === 'apparel') {
+    return [
+      {
+        label: 'Minimalist Atelier',
+        prompt:
+          'Present this exact garment in a sunlit minimalist fashion atelier with warm limewash walls, soft architectural window daylight, natural fabric folds and soft grounded shadow',
+      },
+      {
+        label: 'Travertine Studio',
+        prompt:
+          'Present this exact garment against a honed travertine architectural backdrop with warm golden side-lighting, crisp fabric texture detail, editorial fashion lookbook lighting',
+      },
+      {
+        label: 'Seamless Ivory Softbox',
+        prompt:
+          'Present this exact garment in a bright seamless warm-ivory fashion studio with diffused commercial softbox lighting, true-to-life color accuracy and crisp stitching detail',
+      },
+    ];
+  }
+  return [
+    {
+      label: 'Travertine Plinth',
+      prompt:
+        'Place this exact product resting naturally on a honed warm travertine stone plinth with crisp morning architectural side-lighting, realistic grounded shadow on the stone, warm basalt backdrop, matching warm light reflections',
+    },
+    {
+      label: 'Brushed Concrete',
+      prompt:
+        'Place this exact product on a raw brushed concrete pedestal with dramatic directional studio rim light, moody warm charcoal studio backdrop, realistic contact shadow and matching surface reflections',
+    },
+    {
+      label: 'Gallery Daylight',
+      prompt:
+        'Place this exact product resting on pale sandstone steps with natural golden-hour window shadows, airy gallery atmosphere, clean upper negative space, realistic grounded shadows',
+    },
+  ];
+}
 
 export const WorkspaceStore = signalStore(
   { providedIn: 'root' },
@@ -93,6 +162,33 @@ export const WorkspaceStore = signalStore(
         return `data:${studio.mime_type};base64,${studio.image_base64}`;
       }
       return store.sourceImageDataUrl();
+    }),
+    activeProductScale: computed<ProductScale>(() => {
+      const p = store.activeProduct();
+      if (p?.product_scale) return p.product_scale;
+      const hay = `${p?.category ?? ''} ${p?.title ?? ''}`.toLowerCase();
+      if (/bike|bicycle|mtb|chair|sofa|table|desk|luggage|scooter|guitar|furniture/.test(hay)) {
+        return 'large_floor';
+      }
+      if (/shirt|jacket|hoodie|dress|coat|apparel/.test(hay)) {
+        return 'apparel';
+      }
+      return 'tabletop_medium';
+    }),
+    activeScenePresets: computed<ScenePreset[]>(() => {
+      const p = store.activeProduct();
+      if (p?.scene_presets && p.scene_presets.length >= 2) {
+        return p.scene_presets;
+      }
+      const hay = `${p?.category ?? ''} ${p?.title ?? ''}`.toLowerCase();
+      const inferred: ProductScale =
+        p?.product_scale ??
+        (/bike|bicycle|mtb|chair|sofa|table|desk|luggage|scooter|guitar|furniture/.test(hay)
+          ? 'large_floor'
+          : /shirt|jacket|hoodie|dress|coat|apparel/.test(hay)
+            ? 'apparel'
+            : 'tabletop_medium');
+      return defaultPresetsForScale(inferred);
     }),
   })),
   withMethods(
@@ -131,19 +227,32 @@ export const WorkspaceStore = signalStore(
         }
       };
 
-      const applyExtraction = (res: ExtractResponse, sourceUrl: string): void => {
+      const buildEditorialOverlay = (product: CanonicalProduct) => {
         const dna = brandStore.dna();
+        const headline = product.ad_headline?.trim()
+          ? cleanWordTruncate(product.ad_headline, 44)
+          : cleanWordTruncate(product.title.split(' - ')[0] || 'New Studio Release', 34);
+        const subtext = product.ad_subtext?.trim()
+          ? cleanWordTruncate(product.ad_subtext, 76)
+          : product.brand && product.material
+            ? `${product.brand} · ${product.material}`
+            : dna.tagline;
+        return {
+          ...store.creativeOverlay(),
+          headerText: headline,
+          subtext,
+          ctaText: product.ad_cta?.trim() || 'Shop the Collection',
+          accentColor: dna.primary_color,
+        };
+      };
+
+      const applyExtraction = (res: ExtractResponse, sourceUrl: string): void => {
         patchState(store, {
           activeProduct: res.product,
           validations: res.validations,
           lastExtractProvider: res.provider,
           extractWarnings: res.warnings,
-          creativeOverlay: {
-            ...store.creativeOverlay(),
-            headerText: res.product.title.split('-')[0].trim().slice(0, 42) || 'New Studio Release',
-            subtext: res.product.material || dna.tagline,
-            accentColor: dna.primary_color,
-          },
+          creativeOverlay: buildEditorialOverlay(res.product),
         });
         void persistDraft(res.product, sourceUrl);
       };
@@ -305,6 +414,7 @@ export const WorkspaceStore = signalStore(
                 ? 'image/jpeg'
                 : 'image/webp',
             studioResult: null,
+            creativeOverlay: buildEditorialOverlay(product),
           });
           const res = await api.validateMarketplaces({
             product,
@@ -354,6 +464,7 @@ export const WorkspaceStore = signalStore(
                 style_reference_base64: store.styleRefBase64() || null,
                 style_reference_mime_type: store.styleRefBase64() ? store.styleRefMime() : null,
                 product_title: product?.title || 'Artisan Product',
+                product_scale: store.activeProductScale(),
                 custom_prompt: params.customPrompt,
                 aspect_ratio: params.aspectRatio,
                 brand_dna: brandStore.dna(),

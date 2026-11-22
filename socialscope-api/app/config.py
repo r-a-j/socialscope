@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # Headless ComfyUI Worker
     comfyui_base_url: str = Field(default="http://127.0.0.1:8188")
     comfyui_checkpoint: str = Field(default="RealVisXL_V5.0_Lightning_fp16.safetensors")
-    comfyui_timeout_seconds: int = Field(default=180, ge=5, le=600)
+    comfyui_timeout_seconds: int = Field(default=240, ge=5, le=600)
 
     # Official Meta Instagram Graph API
     meta_app_secret: str = Field(default="")

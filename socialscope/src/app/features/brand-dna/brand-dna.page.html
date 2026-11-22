@@ -239,7 +239,11 @@
               >
                 {{
                   h.engines.comfyui_online
-                    ? (h.engines.comfyui_rmbg_ready ? 'Online · RTX GPU + RMBG' : 'Online · RTX GPU')
+                    ? (h.engines.comfyui_kontext_ready
+                        ? 'Online · FLUX.1 Kontext GPU'
+                        : h.engines.comfyui_rmbg_ready
+                          ? 'Online · RTX GPU + RMBG'
+                          : 'Online · RTX GPU')
                     : 'Standby (Offline)'
                 }}
               </span>

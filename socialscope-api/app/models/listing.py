@@ -8,6 +8,12 @@ MarketplaceId = Literal["amazon", "shopify", "ebay", "etsy"]
 ConfidenceStatus = Literal["verified", "needs_review", "missing_required"]
 StudioWorkflowMode = Literal["amazon_white_hero", "ad_style_transfer", "lifestyle_studio"]
 StudioEnginePreference = Literal["auto", "gemini", "comfyui", "local_fallback"]
+ProductScale = Literal["tabletop_small", "tabletop_medium", "apparel", "large_floor"]
+
+
+class ScenePreset(BaseModel):
+    label: str = Field(max_length=48)
+    prompt: str = Field(max_length=600)
 
 
 class BrandDNA(BaseModel):
@@ -79,6 +85,13 @@ class CanonicalProduct(BaseModel):
     gpsr_contact: str = Field(default="", max_length=240)
     image_urls: list[str] = Field(default_factory=list)
 
+    # AI Creative Director fields (scale-aware photography & real agency ad copy)
+    product_scale: ProductScale = "tabletop_medium"
+    ad_headline: str = Field(default="", max_length=72)
+    ad_subtext: str = Field(default="", max_length=120)
+    ad_cta: str = Field(default="Shop Now", max_length=32)
+    scene_presets: list[ScenePreset] = Field(default_factory=list)
+
     # Per-field AI confidence map populated by extractor (0.0..1.0)
     field_confidence: dict[str, float] = Field(default_factory=dict)
 
@@ -142,6 +155,7 @@ class StudioGenerateRequest(BaseModel):
     style_reference_base64: str | None = None
     style_reference_mime_type: str | None = None
     product_title: str = Field(default="Product", max_length=200)
+    product_scale: ProductScale = "tabletop_medium"
     custom_prompt: str = Field(default="", max_length=1000)
     aspect_ratio: Literal["1:1", "4:5", "9:16"] = "1:1"
     brand_dna: BrandDNA = Field(default_factory=BrandDNA)

@@ -28,11 +28,18 @@ WORKFLOW_FILES: dict[StudioWorkflowMode, str] = {
     "lifestyle_studio": "lifestyle_studio.api.json",
 }
 
+KONTEXT_WORKFLOW_FILE = "flux_kontext_studio.api.json"
 DEFAULT_CHECKPOINT = "RealVisXL_V5.0_Lightning_fp16.safetensors"
 
 
 def load_workflow_template(mode: StudioWorkflowMode) -> tuple[str, dict[str, Any]]:
     filename = WORKFLOW_FILES[mode]
+    path = WORKFLOWS_DIR / filename
+    with path.open("r", encoding="utf-8") as fh:
+        return filename, json.load(fh)
+
+
+def load_named_workflow(filename: str) -> tuple[str, dict[str, Any]]:
     path = WORKFLOWS_DIR / filename
     with path.open("r", encoding="utf-8") as fh:
         return filename, json.load(fh)
@@ -44,6 +51,11 @@ def inject_workflow_parameters(
     product_image_name: str,
     style_image_name: str | None = None,
     checkpoint_name: str = DEFAULT_CHECKPOINT,
+    kontext_unet: str = "flux1-kontext-dev-Q4_K_S.gguf",
+    t5_clip: str = "t5-v1_1-xxl-encoder-Q4_K_M.gguf",
+    clip_l: str = "clip_l.safetensors",
+    flux_vae: str = "ae.safetensors",
+    turbo_lora: str = "FLUX.1-Turbo-Alpha.safetensors",
     positive_prompt: str = "",
     negative_prompt: str = (
         "extra objects, duplicate product, second item, pair, additional shoes, extra bottles, "
@@ -59,6 +71,11 @@ def inject_workflow_parameters(
     resolved_seed = seed if seed is not None else secrets.randbelow(2**31 - 1)
     replacements: dict[str, Any] = {
         "__CHECKPOINT__": checkpoint_name,
+        "__KONTEXT_UNET__": kontext_unet,
+        "__T5_CLIP__": t5_clip,
+        "__CLIP_L__": clip_l,
+        "__FLUX_VAE__": flux_vae,
+        "__TURBO_LORA__": turbo_lora,
         "__PRODUCT_IMAGE__": product_image_name,
         "__STYLE_REFERENCE__": style_image_name or product_image_name,
         "__POSITIVE_PROMPT__": positive_prompt,
@@ -260,32 +277,53 @@ class ComfyUIHeadlessClient:
             return False
 
     async def get_capabilities(self) -> dict[str, Any]:
-        """Inspect online status, GPU name, available checkpoints, and RMBG node availability."""
+        """Inspect online status, GPU name, FLUX.1-Kontext GGUF readiness, SDXL checkpoints, and RMBG."""
+        empty = {
+            "online": False,
+            "checkpoints": [],
+            "active_checkpoint": None,
+            "has_rmbg": False,
+            "kontext_ready": False,
+            "kontext_unet": None,
+            "t5_clip": None,
+            "clip_l": None,
+            "flux_vae": None,
+            "turbo_lora": None,
+        }
         try:
             async with httpx.AsyncClient(timeout=2.5) as client:
                 stats_resp = await client.get(f"{self.base_url}/system_stats")
                 if stats_resp.status_code != 200:
-                    return {"online": False, "checkpoints": [], "active_checkpoint": None, "has_rmbg": False}
+                    return empty
 
                 stats = stats_resp.json()
                 devices = stats.get("devices") or []
                 gpu_name = devices[0].get("name", "GPU") if devices else "CPU"
 
-                ckpts: list[str] = []
-                ckpt_resp = await client.get(f"{self.base_url}/object_info/CheckpointLoaderSimple")
-                if ckpt_resp.status_code == 200:
-                    info = ckpt_resp.json()
-                    raw_ckpts = (
-                        info.get("CheckpointLoaderSimple", {})
-                        .get("input", {})
-                        .get("required", {})
-                        .get("ckpt_name", [[]])[0]
-                    )
-                    if isinstance(raw_ckpts, list):
-                        ckpts = [str(c) for c in raw_ckpts]
+                async def _options(node: str, field: str) -> list[str]:
+                    r = await client.get(f"{self.base_url}/object_info/{node}")
+                    if r.status_code != 200:
+                        return []
+                    raw = r.json().get(node, {}).get("input", {}).get("required", {}).get(field, [[]])[0]
+                    return [str(x) for x in raw] if isinstance(raw, list) else []
+
+                ckpts, unets, clips, vaes, loras = await asyncio.gather(
+                    _options("CheckpointLoaderSimple", "ckpt_name"),
+                    _options("UnetLoaderGGUF", "unet_name"),
+                    _options("DualCLIPLoaderGGUF", "clip_name1"),
+                    _options("VAELoader", "vae_name"),
+                    _options("LoraLoaderModelOnly", "lora_name"),
+                )
 
                 rmbg_resp = await client.get(f"{self.base_url}/object_info/RMBG")
                 has_rmbg = rmbg_resp.status_code == 200 and "RMBG" in (rmbg_resp.json() or {})
+
+                kontext_unet = next((u for u in unets if "kontext" in u.lower()), None)
+                t5_clip = next((c for c in clips if "t5" in c.lower()), None)
+                clip_l = next((c for c in clips if "clip_l" in c.lower()), None)
+                flux_vae = next((v for v in vaes if v.lower() in ("ae.safetensors", "flux_vae.safetensors") or "ae." in v.lower()), None)
+                turbo_lora = next((lo for lo in loras if "turbo" in lo.lower() or "hyper-flux" in lo.lower()), None)
+                kontext_ready = bool(kontext_unet and t5_clip and clip_l and flux_vae)
 
                 active_ckpt = (
                     self.preferred_checkpoint
@@ -298,9 +336,15 @@ class ComfyUIHeadlessClient:
                     "checkpoints": ckpts,
                     "active_checkpoint": active_ckpt,
                     "has_rmbg": has_rmbg,
+                    "kontext_ready": kontext_ready,
+                    "kontext_unet": kontext_unet,
+                    "t5_clip": t5_clip,
+                    "clip_l": clip_l,
+                    "flux_vae": flux_vae,
+                    "turbo_lora": turbo_lora,
                 }
         except (httpx.HTTPError, OSError, ValueError):
-            return {"online": False, "checkpoints": [], "active_checkpoint": None, "has_rmbg": False}
+            return empty
 
     async def upload_image(self, image_bytes: bytes, filename: str, mime_type: str) -> str:
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -497,7 +541,7 @@ class ComfyUIHeadlessClient:
         gpu_short = str(caps.get("gpu_name") or "Local GPU").split(":")[1].strip() if ":" in str(caps.get("gpu_name") or "") else str(caps.get("gpu_name") or "Local GPU")
         width, height = {
             "1:1": (1024, 1024),
-            "4:5": (896, 1120),
+            "4:5": (896, 1152),
             "9:16": (768, 1344),
         }.get(aspect_ratio, (1024, 1024))
 
@@ -512,9 +556,65 @@ class ComfyUIHeadlessClient:
         prod_ext = product_mime.split("/")[-1].replace("jpeg", "jpg")
         prod_name = await self.upload_image(product_bytes, f"ss_prod_{run_id}.{prod_ext}", product_mime)
 
-        # Stage 1: Neural RMBG-2.0 cutout (100% product geometry preservation)
+        # Preferred 3D Multimodal Path: FLUX.1-Kontext-dev GGUF (true relighting, zero sticker cutouts!)
+        if caps.get("kontext_ready"):
+            tpl_name, tpl = load_named_workflow(KONTEXT_WORKFLOW_FILE)
+            kontext_graph = inject_workflow_parameters(
+                tpl,
+                product_image_name=prod_name,
+                kontext_unet=str(caps["kontext_unet"]),
+                t5_clip=str(caps["t5_clip"]),
+                clip_l=str(caps["clip_l"]),
+                flux_vae=str(caps["flux_vae"]),
+                turbo_lora=str(caps.get("turbo_lora") or "FLUX.1-Turbo-Alpha.safetensors"),
+                positive_prompt=positive_prompt,
+                width=width,
+                height=height,
+            )
+            # If no Turbo LoRA is installed, bypass node 2 cleanly and run 18 native steps
+            if not caps.get("turbo_lora"):
+                kontext_graph.pop("2", None)
+                kontext_graph["13"]["inputs"]["model"] = ["1", 0]
+                kontext_graph["13"]["inputs"]["steps"] = 18
+
+            await self._emit(
+                progress_cb,
+                stage="cutout",
+                percent=22,
+                label="Preparing FLUX.1-Kontext 3D multimodal reference",
+                detail=f"{caps['kontext_unet']} ({gpu_short})",
+            )
+            raw_out = await self._execute_graph(
+                kontext_graph,
+                tpl_name,
+                progress_cb=progress_cb,
+                progress_range=(42, 88),
+                node_labels={
+                    "1": ("staging", f"Loading {caps['kontext_unet']} into RTX VRAM", 28),
+                    "3": ("staging", "Encoding art direction with T5-XXL + CLIP-L", 35),
+                    "7": ("staging", "Encoding raw product photo into 3D reference latent", 40),
+                    "13": ("sampling", "Relighting product & generating 3D studio scene", 44),
+                    "14": ("sampling", "Decoding studio photograph from Flux VAE", 90),
+                },
+            )
+            await self._emit(
+                progress_cb,
+                stage="compliance",
+                percent=93,
+                label="Encoding final studio photograph & running checks",
+                detail="100% FLUX.1-Kontext physically relit output",
+            )
+            with Image.open(io.BytesIO(raw_out)) as im:
+                out_im = im.convert("RGB")
+                if mode == "amazon_white_hero" and min(out_im.size) < 1200:
+                    out_im = out_im.resize((1200, 1200), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                out_im.save(buf, format="WEBP", quality=93, method=6)
+                return buf.getvalue(), tpl_name
+
+        # Legacy Fallback Path: RMBG-2.0 neural cutout + RealVisXL masked inpaint
         if not caps["has_rmbg"]:
-            raise RuntimeError("ComfyUI-RMBG custom node is not loaded in ComfyUI.")
+            raise RuntimeError("Neither FLUX.1-Kontext nor ComfyUI-RMBG is loaded in ComfyUI.")
         await self._emit(
             progress_cb,
             stage="cutout",

@@ -12,6 +12,6 @@ if (-not (Test-Path $pythonExe)) {
     throw "ComfyUI portable Python not found at $pythonExe"
 }
 
-Write-Host "Starting headless ComfyUI GPU worker on http://127.0.0.1:$Port ..." -ForegroundColor Cyan
+Write-Host "Starting headless ComfyUI GPU worker (8GB VRAM --lowvram mode for FLUX.1 Kontext) on http://127.0.0.1:$Port ..." -ForegroundColor Cyan
 Set-Location $ComfyPortableDir
-& $pythonExe -s $mainPy --listen 127.0.0.1 --port $Port --disable-auto-launch --windows-standalone-build
+& $pythonExe -s $mainPy --listen 127.0.0.1 --port $Port --disable-auto-launch --lowvram --windows-standalone-build

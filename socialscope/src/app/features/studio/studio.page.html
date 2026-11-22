@@ -82,34 +82,116 @@
 
       <div class="canvas-stage">
         @if (displayedImage(); as imgSrc) {
+          @let ov = workspace.creativeOverlay();
           <div
-            class="creative-frame"
-            [class.creative-frame--45]="aspectRatio() === '4:5'"
-            [class.creative-frame--916]="aspectRatio() === '9:16'"
+            class="creative-card-shell"
+            [class.creative-card-shell--45]="aspectRatio() === '4:5'"
+            [class.creative-card-shell--916]="aspectRatio() === '9:16'"
           >
-            <img [src]="imgSrc" alt="Studio output preview" class="creative-frame__img" />
+            <div
+              class="creative-frame"
+              [class.creative-frame--45]="aspectRatio() === '4:5'"
+              [class.creative-frame--916]="aspectRatio() === '9:16'"
+              [class.creative-frame--split]="showCreativeLayers() && !comparingOriginal() && ov.layout === 'card'"
+            >
+              <img [src]="imgSrc" alt="Studio output preview" class="creative-frame__img" />
 
-            @if (comparingOriginal()) {
-              <span class="compare-badge font-mono">Original Upload</span>
-            }
+              @if (comparingOriginal()) {
+                <span class="compare-badge font-mono">Original Upload</span>
+              }
 
-            <!-- Pomelli-Style Editable Creative Layers (disabled on pure-white Amazon hero & original compare) -->
-            @if (showCreativeLayers() && !comparingOriginal()) {
-              @let ov = workspace.creativeOverlay();
-              <div
-                class="creative-overlay"
-                [class.creative-overlay--top]="ov.position === 'top'"
-              >
-                @if (ov.showLogo) {
-                  <div class="creative-logo">
-                    <img src="assets/icon/icon.png" alt="" class="creative-logo__img" />
-                    <span>{{ brand.dna().brand_name }}</span>
+              <!-- Floating Brand Logo on Split Card (never covers main product center) -->
+              @if (showCreativeLayers() && !comparingOriginal() && ov.layout === 'card' && ov.showLogo) {
+                <div class="creative-logo creative-logo--pinned">
+                  <img src="assets/icon/icon.png" alt="" class="creative-logo__img" />
+                  <span>{{ brand.dna().brand_name }}</span>
+                </div>
+              }
+
+              <!-- Full-Bleed Overlay Modes (Top Band / Bottom Scrim) -->
+              @if (showCreativeLayers() && !comparingOriginal() && ov.layout !== 'card') {
+                <div
+                  class="creative-overlay"
+                  [class.creative-overlay--top]="ov.layout === 'top'"
+                >
+                  @if (ov.showLogo) {
+                    <div class="creative-logo">
+                      <img src="assets/icon/icon.png" alt="" class="creative-logo__img" />
+                      <span>{{ brand.dna().brand_name }}</span>
+                    </div>
+                  }
+                  <div class="creative-copy">
+                    @if (ov.showHeader && ov.headerText) {
+                      <div
+                        class="creative-copy__head"
+                        [style.font-family]="ov.fontFamily"
+                        [style.color]="ov.textColor"
+                      >
+                        {{ ov.headerText }}
+                      </div>
+                    }
+                    @if (ov.showSubtext && ov.subtext) {
+                      <div class="creative-copy__sub">{{ ov.subtext }}</div>
+                    }
+                    @if (ov.showCta && ov.ctaText) {
+                      <span class="creative-cta" [style.background]="ov.accentColor">
+                        {{ ov.ctaText }}
+                      </span>
+                    }
                   </div>
-                }
-                <div class="creative-copy">
+                </div>
+              }
+
+              <!-- Live Streaming Progress HUD (Local RTX GPU / Cloud Gemini / Fallback) -->
+              @if (generating() && workspace.studioProgress(); as prog) {
+                <div class="render-hud" role="status" aria-live="polite">
+                  <div class="render-hud__card">
+                    <div class="render-hud__top">
+                      <span class="ss-pill ss-pill--accent">{{ activeEngineTag() }}</span>
+                      <span class="render-hud__clock font-mono">
+                        {{ prog.percent }}% · {{ elapsedSeconds().toFixed(1) }}s
+                      </span>
+                    </div>
+
+                    <strong class="render-hud__label">{{ prog.label }}</strong>
+                    @if (prog.detail) {
+                      <span class="render-hud__detail">{{ prog.detail }}</span>
+                    }
+
+                    <div class="render-hud__bar">
+                      <div
+                        class="render-hud__fill"
+                        [style.width.%]="prog.percent"
+                      ></div>
+                    </div>
+
+                    <div class="render-hud__steps">
+                      @for (st of pipelineSteps; track st.key; let i = $index) {
+                        <span
+                          class="step-chip font-mono"
+                          [class.is-done]="i < stageIndex()"
+                          [class.is-active]="i === stageIndex()"
+                        >
+                          {{ st.label }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Split Card Editorial Band (below the photo: zero text ever covers the product) -->
+            @if (showCreativeLayers() && !comparingOriginal() && ov.layout === 'card') {
+              <div
+                class="split-band"
+                [style.background]="brand.dna().canvas_color"
+                [style.border-top-color]="ov.accentColor"
+              >
+                <div class="split-band__copy">
                   @if (ov.showHeader && ov.headerText) {
                     <div
-                      class="creative-copy__head"
+                      class="split-band__head"
                       [style.font-family]="ov.fontFamily"
                       [style.color]="ov.textColor"
                     >
@@ -117,52 +199,14 @@
                     </div>
                   }
                   @if (ov.showSubtext && ov.subtext) {
-                    <div class="creative-copy__sub">{{ ov.subtext }}</div>
-                  }
-                  @if (ov.showCta && ov.ctaText) {
-                    <span class="creative-cta" [style.background]="ov.accentColor">
-                      {{ ov.ctaText }}
-                    </span>
+                    <div class="split-band__sub">{{ ov.subtext }}</div>
                   }
                 </div>
-              </div>
-            }
-
-            <!-- Live Streaming Progress HUD (Local RTX GPU / Cloud Gemini / Fallback) -->
-            @if (generating() && workspace.studioProgress(); as prog) {
-              <div class="render-hud" role="status" aria-live="polite">
-                <div class="render-hud__card">
-                  <div class="render-hud__top">
-                    <span class="ss-pill ss-pill--accent">{{ activeEngineTag() }}</span>
-                    <span class="render-hud__clock font-mono">
-                      {{ prog.percent }}% · {{ elapsedSeconds().toFixed(1) }}s
-                    </span>
-                  </div>
-
-                  <strong class="render-hud__label">{{ prog.label }}</strong>
-                  @if (prog.detail) {
-                    <span class="render-hud__detail">{{ prog.detail }}</span>
-                  }
-
-                  <div class="render-hud__bar">
-                    <div
-                      class="render-hud__fill"
-                      [style.width.%]="prog.percent"
-                    ></div>
-                  </div>
-
-                  <div class="render-hud__steps">
-                    @for (st of pipelineSteps; track st.key; let i = $index) {
-                      <span
-                        class="step-chip font-mono"
-                        [class.is-done]="i < stageIndex()"
-                        [class.is-active]="i === stageIndex()"
-                      >
-                        {{ st.label }}
-                      </span>
-                    }
-                  </div>
-                </div>
+                @if (ov.showCta && ov.ctaText) {
+                  <span class="creative-cta" [style.background]="ov.accentColor">
+                    {{ ov.ctaText }}
+                  </span>
+                }
               </div>
             }
           </div>
@@ -198,9 +242,9 @@
           </div>
         }
 
-        <div class="preset-row" aria-label="Art direction presets">
-          <span class="preset-row__label font-mono">Presets:</span>
-          @for (p of artPresets; track p.label) {
+        <div class="preset-row" aria-label="Product-aware scene presets">
+          <span class="ss-pill">{{ scaleBadgeLabel() }}</span>
+          @for (p of workspace.activeScenePresets(); track p.label) {
             <button
               type="button"
               class="preset-chip"
@@ -369,6 +413,22 @@
         </div>
 
         <div class="layer-group">
+          <span class="layer-label">Ad Layout Style</span>
+          <div class="layout-grid">
+            @for (lm of layoutModes; track lm.id) {
+              <button
+                type="button"
+                class="seg-btn"
+                [class.is-active]="ov.layout === lm.id"
+                (click)="setLayout(lm.id)"
+              >
+                {{ lm.label }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="layer-group">
           <label class="toggle-row">
             <span>Show Brand Logo</span>
             <input
@@ -377,24 +437,6 @@
               (change)="updateOverlay('showLogo', $any($event.target).checked)"
             />
           </label>
-          <div class="font-row">
-            <button
-              type="button"
-              class="seg-btn"
-              [class.is-active]="ov.position === 'top'"
-              (click)="updateOverlay('position', 'top')"
-            >
-              Top Overlay
-            </button>
-            <button
-              type="button"
-              class="seg-btn"
-              [class.is-active]="ov.position === 'bottom'"
-              (click)="updateOverlay('position', 'bottom')"
-            >
-              Bottom Overlay
-            </button>
-          </div>
         </div>
       </div>
 
