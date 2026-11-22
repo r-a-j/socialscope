@@ -8,6 +8,7 @@ MarketplaceId = Literal["amazon", "shopify", "ebay", "etsy"]
 ConfidenceStatus = Literal["verified", "needs_review", "missing_required"]
 StudioWorkflowMode = Literal["amazon_white_hero", "ad_style_transfer", "lifestyle_studio"]
 StudioEnginePreference = Literal["auto", "gemini", "comfyui", "local_fallback"]
+StudioQualityMode = Literal["pristine", "fast"]
 ProductScale = Literal["tabletop_small", "tabletop_medium", "apparel", "large_floor"]
 
 
@@ -147,9 +148,21 @@ class ImageComplianceReport(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class QualityAuditReport(BaseModel):
+    passed: bool = True
+    score: int = Field(default=90, ge=0, le=100)
+    product_fidelity_ok: bool = True
+    lighting_match_ok: bool = True
+    artifacts_found: list[str] = Field(default_factory=list)
+    fix_hint: str = ""
+    auto_retried: bool = False
+
+
 class StudioGenerateRequest(BaseModel):
     mode: StudioWorkflowMode = "amazon_white_hero"
     engine: StudioEnginePreference = "auto"
+    quality: StudioQualityMode = "pristine"
+    auto_qc_retry: bool = True
     product_image_base64: str
     product_mime_type: str = "image/jpeg"
     style_reference_base64: str | None = None
@@ -168,5 +181,6 @@ class StudioGenerateResponse(BaseModel):
     image_base64: str
     mime_type: str = "image/webp"
     compliance: ImageComplianceReport
+    quality_audit: QualityAuditReport | None = None
     workflow_template: str | None = None
     notes: list[str] = Field(default_factory=list)

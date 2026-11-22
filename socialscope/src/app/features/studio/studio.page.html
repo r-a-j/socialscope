@@ -41,17 +41,49 @@
     <!-- Center: Live Editorial Preview Canvas + Layered Creative Overlay -->
     <div class="ss-card canvas-card">
       <div class="canvas-card__top">
-        <div class="ratio-pills">
-          @for (r of ['1:1', '4:5', '9:16']; track r) {
+        <div class="canvas-card__left-tools">
+          <div class="ratio-pills">
+            @for (r of ['1:1', '4:5', '9:16']; track r) {
+              <button
+                type="button"
+                class="ratio-btn"
+                [class.is-active]="aspectRatio() === r"
+                (click)="aspectRatio.set($any(r))"
+              >
+                {{ r }}
+              </button>
+            }
+          </div>
+
+          <div class="quality-pills" role="group" aria-label="Render quality">
             <button
               type="button"
               class="ratio-btn"
-              [class.is-active]="aspectRatio() === r"
-              (click)="aspectRatio.set($any(r))"
+              [class.is-active]="quality() === 'pristine'"
+              title="Native 18-step FLUX.1-Kontext (zero Turbo distortion, sharpest decals & clean ground)"
+              (click)="quality.set('pristine')"
             >
-              {{ r }}
+              Pristine (18s)
             </button>
-          }
+            <button
+              type="button"
+              class="ratio-btn"
+              [class.is-active]="quality() === 'fast'"
+              title="Tuned 12-step Turbo LoRA preview (~2x faster)"
+              (click)="quality.set('fast')"
+            >
+              Fast (12s)
+            </button>
+            <button
+              type="button"
+              class="ratio-btn"
+              [class.is-active]="autoQcRetry()"
+              title="Automatically inspect finished shot with Gemini Vision QA and self-heal artifacts"
+              (click)="autoQcRetry.set(!autoQcRetry())"
+            >
+              Auto-QA: {{ autoQcRetry() ? 'On' : 'Off' }}
+            </button>
+          </div>
         </div>
         <div class="canvas-card__status">
           @let routeBadge = activeRouteBadge();
@@ -468,6 +500,34 @@
               <strong class="font-mono">{{ res.compliance.white_background_pass ? '#FFFFFF' : 'Editorial' }}</strong>
             </div>
           </div>
+
+          @if (res.quality_audit; as qa) {
+            <div class="qa-audit-box">
+              <div class="qa-audit-box__head">
+                <span class="ss-eyebrow">AI Studio Vision QA</span>
+                <span
+                  class="ss-pill"
+                  [class.ss-pill--verified]="qa.passed"
+                  [class.ss-pill--review]="!qa.passed"
+                >
+                  {{ qa.score }}/100 ·
+                  {{ qa.auto_retried ? 'Auto-Refined' : qa.passed ? 'Verified Pristine' : 'Needs Review' }}
+                </span>
+              </div>
+              <div class="qa-audit-box__flags font-mono">
+                <span>Fidelity: {{ qa.product_fidelity_ok ? 'PASS' : 'CHECK' }}</span>
+                <span>Lighting: {{ qa.lighting_match_ok ? 'PASS' : 'CHECK' }}</span>
+                <span>Artifacts: {{ qa.artifacts_found.length === 0 ? 'NONE' : qa.artifacts_found.length }}</span>
+              </div>
+              @if (qa.artifacts_found.length > 0) {
+                <ul class="note-list qa-audit-box__defects">
+                  @for (art of qa.artifacts_found; track art) {
+                    <li>{{ art }}</li>
+                  }
+                </ul>
+              }
+            </div>
+          }
 
           <ul class="note-list">
             @for (n of res.notes; track n) {

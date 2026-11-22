@@ -14,6 +14,7 @@ import {
   StudioEnginePreference,
   StudioGenerateResponse,
   StudioProgressEvent,
+  StudioQualityMode,
   StudioWorkflowMode,
 } from '../models/studio.models';
 
@@ -60,6 +61,8 @@ export class ApiClientService {
   generateStudio(payload: {
     mode: StudioWorkflowMode;
     engine: StudioEnginePreference;
+    quality?: StudioQualityMode;
+    auto_qc_retry?: boolean;
     product_image_base64: string;
     product_mime_type: string;
     style_reference_base64: string | null;
@@ -80,6 +83,8 @@ export class ApiClientService {
     payload: {
       mode: StudioWorkflowMode;
       engine: StudioEnginePreference;
+      quality?: StudioQualityMode;
+      auto_qc_retry?: boolean;
       product_image_base64: string;
       product_mime_type: string;
       style_reference_base64: string | null;

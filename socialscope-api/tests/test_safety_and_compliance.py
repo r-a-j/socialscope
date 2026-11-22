@@ -122,3 +122,21 @@ def test_hybrid_studio_auto_priority_switches_between_local_and_vercel(monkeypat
     # Remote GPU tunnel (e.g. Modal) stays probeable even on Vercel
     remote_cfg = Settings(socialscope_env="production", comfyui_base_url="https://raj--socialscope-comfy.modal.run")
     assert remote_cfg.should_probe_comfyui is True
+
+
+def test_preprocess_for_studio_normalizes_and_pads_cleanly():
+    from app.services.image_preprocess import preprocess_for_studio
+
+    raw_4x3 = _make_test_png(2000, 1500, bg=(220, 215, 205), fg=(190, 40, 120))
+
+    # Default native-aspect mode caps long edge at 1536 and preserves 4:3 framing cleanly
+    native_bytes, mime = preprocess_for_studio(raw_4x3, aspect_ratio="1:1", pad_to_aspect=False)
+    assert mime == "image/png"
+    with Image.open(io.BytesIO(native_bytes)) as im:
+        assert im.size == (1536, 1152)
+
+    # Padded mode outputs exact 1024x1024 without cropping product margins
+    padded_bytes, padded_mime = preprocess_for_studio(raw_4x3, aspect_ratio="1:1", pad_to_aspect=True)
+    assert padded_mime == "image/png"
+    with Image.open(io.BytesIO(padded_bytes)) as im:
+        assert im.size == (1024, 1024)

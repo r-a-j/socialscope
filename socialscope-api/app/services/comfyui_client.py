@@ -16,7 +16,8 @@ from typing import Any
 import httpx
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
-from app.models.listing import StudioWorkflowMode
+from app.models.listing import StudioQualityMode, StudioWorkflowMode
+from app.services.image_preprocess import preprocess_for_studio
 
 ProgressCallback = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -395,9 +396,11 @@ class ComfyUIHeadlessClient:
         progress_cb: ProgressCallback | None = None,
         progress_range: tuple[int, int] = (20, 88),
         node_labels: dict[str, tuple[str, str, int]] | None = None,
+        model_label: str | None = None,
     ) -> bytes:
         client_id = f"socialscope-{uuid.uuid4().hex[:10]}"
         p_start, p_end = progress_range
+        active_model_label = model_label or self.preferred_checkpoint
 
         async def _ws_listener(
             prompt_id_holder: list[str],
@@ -450,7 +453,7 @@ class ComfyUIHeadlessClient:
                                 stage="sampling",
                                 percent=pct,
                                 label=f"Rendering studio lighting & scene (Step {val}/{mx})",
-                                detail=f"{self.preferred_checkpoint} on local RTX GPU",
+                                detail=f"{active_model_label} on local RTX GPU",
                                 step=val,
                                 total_steps=mx,
                             )
@@ -532,6 +535,7 @@ class ComfyUIHeadlessClient:
         style_bytes: bytes | None = None,
         style_mime: str | None = None,
         aspect_ratio: str = "1:1",
+        quality: StudioQualityMode = "pristine",
         progress_cb: ProgressCallback | None = None,
     ) -> tuple[bytes, str]:
         caps = await self.get_capabilities()
@@ -545,23 +549,30 @@ class ComfyUIHeadlessClient:
             "9:16": (768, 1344),
         }.get(aspect_ratio, (1024, 1024))
 
-        await self._emit(
-            progress_cb,
-            stage="cutout",
-            percent=14,
-            label="Uploading photo to local RTX GPU worker",
-            detail=gpu_short,
-        )
         run_id = uuid.uuid4().hex[:10]
-        prod_ext = product_mime.split("/")[-1].replace("jpeg", "jpg")
-        prod_name = await self.upload_image(product_bytes, f"ss_prod_{run_id}.{prod_ext}", product_mime)
 
         # Preferred 3D Multimodal Path: FLUX.1-Kontext-dev GGUF (true relighting, zero sticker cutouts!)
         if caps.get("kontext_ready"):
+            await self._emit(
+                progress_cb,
+                stage="cutout",
+                percent=16,
+                label="Pre-processing clarity & orientation",
+                detail="EXIF fix, Lanczos normalize & subtle decal sharpening",
+            )
+            prepped_bytes, prepped_mime = preprocess_for_studio(
+                product_bytes,
+                aspect_ratio=aspect_ratio,
+                pad_to_aspect=False,
+            )
+            kontext_prod_name = await self.upload_image(
+                prepped_bytes, f"ss_kontext_{run_id}.png", prepped_mime
+            )
+
             tpl_name, tpl = load_named_workflow(KONTEXT_WORKFLOW_FILE)
             kontext_graph = inject_workflow_parameters(
                 tpl,
-                product_image_name=prod_name,
+                product_image_name=kontext_prod_name,
                 kontext_unet=str(caps["kontext_unet"]),
                 t5_clip=str(caps["t5_clip"]),
                 clip_l=str(caps["clip_l"]),
@@ -571,43 +582,54 @@ class ComfyUIHeadlessClient:
                 width=width,
                 height=height,
             )
-            # If no Turbo LoRA is installed, bypass node 2 cleanly and run 18 native steps
-            if not caps.get("turbo_lora"):
+            use_turbo = quality == "fast" and bool(caps.get("turbo_lora"))
+            if use_turbo:
+                # Tuned 0.75 strength + 12 steps avoids 1.0/10-step ground debris artifacts while staying fast
+                kontext_graph["2"]["inputs"]["strength_model"] = 0.75
+                kontext_graph["13"]["inputs"]["steps"] = 12
+            else:
+                # Pristine mode: pure native FLUX.1-Kontext-dev (zero Turbo LoRA distortion, sharpest decals & ground)
                 kontext_graph.pop("2", None)
                 kontext_graph["13"]["inputs"]["model"] = ["1", 0]
                 kontext_graph["13"]["inputs"]["steps"] = 18
 
+            mode_label = "Fast 12-step Turbo" if use_turbo else "Pristine 18-step Native FLUX.1-Kontext"
             await self._emit(
                 progress_cb,
                 stage="cutout",
                 percent=22,
-                label="Preparing FLUX.1-Kontext 3D multimodal reference",
+                label=f"Preparing {mode_label}",
                 detail=f"{caps['kontext_unet']} ({gpu_short})",
             )
             raw_out = await self._execute_graph(
                 kontext_graph,
                 tpl_name,
                 progress_cb=progress_cb,
-                progress_range=(42, 88),
+                progress_range=(42, 86),
+                model_label=str(caps["kontext_unet"]),
                 node_labels={
                     "1": ("staging", f"Loading {caps['kontext_unet']} into RTX VRAM", 28),
-                    "3": ("staging", "Encoding art direction with T5-XXL + CLIP-L", 35),
-                    "7": ("staging", "Encoding raw product photo into 3D reference latent", 40),
-                    "13": ("sampling", "Relighting product & generating 3D studio scene", 44),
-                    "14": ("sampling", "Decoding studio photograph from Flux VAE", 90),
+                    "3": ("staging", "Encoding Kontext prompt (T5-FP8 on CPU)", 35),
+                    "7": ("staging", "Encoding pre-processed photo into 3D reference latent", 40),
+                    "13": ("sampling", f"Relighting product & scene ({mode_label})", 44),
+                    "14": ("sampling", "Decoding pristine studio image from Flux VAE", 88),
                 },
             )
             await self._emit(
                 progress_cb,
                 stage="compliance",
-                percent=93,
-                label="Encoding final studio photograph & running checks",
+                percent=90,
+                label="Encoding final studio photograph",
                 detail="100% FLUX.1-Kontext physically relit output",
             )
             with Image.open(io.BytesIO(raw_out)) as im:
                 out_im = im.convert("RGB")
                 if mode == "amazon_white_hero" and min(out_im.size) < 1200:
-                    out_im = out_im.resize((1200, 1200), Image.Resampling.LANCZOS)
+                    up_scale = 1200 / max(1, min(out_im.size))
+                    out_im = out_im.resize(
+                        (round(out_im.width * up_scale), round(out_im.height * up_scale)),
+                        Image.Resampling.LANCZOS,
+                    )
                 buf = io.BytesIO()
                 out_im.save(buf, format="WEBP", quality=93, method=6)
                 return buf.getvalue(), tpl_name
@@ -615,6 +637,15 @@ class ComfyUIHeadlessClient:
         # Legacy Fallback Path: RMBG-2.0 neural cutout + RealVisXL masked inpaint
         if not caps["has_rmbg"]:
             raise RuntimeError("Neither FLUX.1-Kontext nor ComfyUI-RMBG is loaded in ComfyUI.")
+        await self._emit(
+            progress_cb,
+            stage="cutout",
+            percent=14,
+            label="Uploading photo to local RTX GPU worker",
+            detail=gpu_short,
+        )
+        prod_ext = product_mime.split("/")[-1].replace("jpeg", "jpg")
+        prod_name = await self.upload_image(product_bytes, f"ss_prod_{run_id}.{prod_ext}", product_mime)
         await self._emit(
             progress_cb,
             stage="cutout",

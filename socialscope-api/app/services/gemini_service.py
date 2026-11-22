@@ -14,6 +14,7 @@ from app.models.listing import (
     BrandDNA,
     CanonicalProduct,
     ProductScale,
+    QualityAuditReport,
     ScenePreset,
     StudioWorkflowMode,
 )
@@ -394,6 +395,7 @@ async def generate_studio_image_with_gemini(
     style_reference_bytes: bytes | None,
     mode: StudioWorkflowMode,
     product_title: str,
+    product_scale: ProductScale = "tabletop_medium",
     custom_prompt: str,
     aspect_ratio: str,
     brand_dna: BrandDNA,
@@ -407,32 +409,41 @@ async def generate_studio_image_with_gemini(
     prod_img = Image.open(io.BytesIO(product_bytes)).convert("RGB")
     contents: list[Any] = [prod_img]
 
+    scale_rule = (
+        "Maintain true life-size floor-standing scale on a wide, completely clean swept ground surface (NEVER shrink onto a tabletop)."
+        if product_scale == "large_floor"
+        else "Maintain accurate physical scale resting solidly on a clean, swept surface."
+    )
+
     if mode == "amazon_white_hero":
         prompt = (
             f"Create an ultra-clean commercial e-commerce main hero photograph of the exact product ({product_title}) "
-            "from the input image. Isolate the product with 100% geometric, color, and label fidelity. "
+            "from the input image. Isolate the product with 100% geometric, color, and brand-decal fidelity, cleaning through any spokes or gaps. "
             "Place it centered on a pure solid white (#FFFFFF) seamless studio background with only a subtle, "
             "natural soft contact shadow directly beneath the product. Product should occupy ~85% of the frame height. "
-            "No text overlays, no watermarks, no extra props, razor-sharp commercial catalog lighting."
+            "No text overlays, no watermarks, no extra props, zero ground debris, razor-sharp commercial catalog lighting."
         )
     elif mode == "ad_style_transfer" and style_reference_bytes is not None:
         style_img = Image.open(io.BytesIO(style_reference_bytes)).convert("RGB")
         contents.append(style_img)
         prompt = (
             f"Create a museum-grade commercial advertisement photograph featuring the EXACT product ({product_title}) "
-            "from Image 1. Preserve the product's exact shape, material, color, and details without mutating it. "
-            "Adopt the lighting direction, color grade, surface pedestal, composition mood, and editorial studio atmosphere "
+            "from Image 1. Preserve the product's exact shape, material, color, and brand lettering unchanged. "
+            f"{scale_rule} "
+            "Adopt the lighting direction, color grade, surface material, composition mood, and editorial atmosphere "
             "from Image 2 (the reference ad style), harmonized with brand aesthetic "
             f"({brand_dna.lighting_style}, accent mood {brand_dna.primary_color} / {brand_dna.secondary_color}). "
-            "Do NOT render any text, watermarks, or fake brand words on the image (text layers are added separately in the studio editor). "
+            "Keep the surface directly beneath and around the product completely swept and empty with zero loose debris or stray objects. "
+            "Do NOT render any text, watermarks, or fake brand words on the image. "
             f"Target framing ratio {aspect_ratio}. {custom_prompt}".strip()
         )
     else:
         prompt = (
             f"Create a high-end editorial lifestyle product photograph of the EXACT product ({product_title}) "
-            "from the input image, preserving all physical geometry and surface textures faithfully. "
+            "from the input image, preserving all physical geometry, brand decals, and surface textures faithfully while relighting naturally. "
+            f"{scale_rule} "
             f"Lighting and aesthetic direction: {brand_dna.lighting_style}. "
-            f"Subtle tactile palette cues inspired by {brand_dna.canvas_color}, {brand_dna.primary_color}, and {brand_dna.secondary_color}. "
+            "Keep the ground directly beneath and around the base completely swept and empty with zero loose debris, zero extra objects, and natural directional shadows. "
             f"Medium-format commercial photography look, clean negative space, zero text overlays, framing {aspect_ratio}. "
             f"{custom_prompt}".strip()
         )
@@ -512,3 +523,137 @@ async def distill_ad_style_prompt(
             _ = exc
             continue
     return ""
+
+
+async def compile_kontext_edit_prompt(
+    *,
+    mode: StudioWorkflowMode,
+    product_title: str,
+    product_scale: ProductScale,
+    user_direction: str,
+    style_cue: str,
+    brand_dna: BrandDNA,
+    fix_hint: str = "",
+    settings: Settings,
+) -> str:
+    """Compile a concise, Black-Forest-Labs-grade FLUX.1-Kontext edit instruction (55-80 words)."""
+    if mode == "amazon_white_hero":
+        base = (
+            f"Replace the entire background around the {product_title} with a seamless pure solid white (#FFFFFF) "
+            "commercial studio sweep. Remove all original background clutter including through spokes, handles, or gaps. "
+            "Preserve the exact product geometry, colors, brand decals, and details completely unchanged. "
+            "Center the product cleanly with even commercial studio softbox lighting, completely clean empty white floor "
+            "under the base with only a soft natural contact shadow, zero debris, zero props, zero text."
+        )
+        return f"{base} {fix_hint}".strip()
+
+    ground_rule = (
+        "standing upright on a completely clean, smooth, swept full-size ground surface at true life-size scale"
+        if product_scale == "large_floor"
+        else "resting solidly on a completely clean, clear surface at accurate physical scale"
+    )
+    fallback_prompt = (
+        f"Replace the entire background around the exact {product_title} while preserving its exact shape, colors, "
+        "brand decals, and mechanical details unchanged, and physically relight the product to match the new scene. "
+        f"Place it {ground_rule} in this setting: {user_direction or style_cue or brand_dna.lighting_style}. "
+        "Keep the ground directly beneath and around the base completely swept and empty with zero loose debris, zero extra objects, "
+        "accurate perspective, natural directional shadows, and matching reflections. Zero text or watermarks."
+    )
+    if fix_hint:
+        fallback_prompt = f"{fallback_prompt} Critical fix: {fix_hint}."
+
+    if not settings.has_gemini:
+        return fallback_prompt
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    compiler_instruction = (
+        "You are an expert FLUX.1-Kontext prompt engineer. Rewrite the user's photography request into ONE tight, "
+        "surgical edit instruction (STRICTLY 55 to 80 words) following Black Forest Labs Kontext rules:\n"
+        "1. Start with a direct edit verb ('Replace the entire background around the exact ...').\n"
+        "2. Explicitly preserve the product's exact shape, colors, brand lettering, and details unchanged while cleaning through all spokes/openings.\n"
+        "3. Specify physically accurate scale and ground contact (NEVER put a full-size floor product on a tabletop).\n"
+        "4. Explicitly require a completely clean, swept surface beneath the product with ZERO debris, ZERO loose objects, and realistic shadows/relighting.\n"
+        "5. Output ONLY the final prompt text with no quotes or markdown.\n"
+        f"Product: {product_title} (scale: {product_scale})\n"
+        f"Direction: {user_direction or 'Clean luxury studio environment'}\n"
+        f"Style cue: {style_cue or brand_dna.lighting_style}\n"
+        f"Retry fix hint: {fix_hint or 'none'}"
+    )
+    for candidate_model in settings.text_model_chain:
+        try:
+            resp = client.models.generate_content(
+                model=candidate_model,
+                contents=[compiler_instruction],
+                config=types.GenerateContentConfig(temperature=0.2, max_output_tokens=150),
+            )
+            compiled = " ".join((resp.text or "").split()).strip().strip('"')
+            if 25 <= len(compiled) <= 650:
+                return compiled
+        except Exception as exc:  # noqa: BLE001
+            _ = exc
+            continue
+    return fallback_prompt
+
+
+async def inspect_rendered_creative(
+    *,
+    original_bytes: bytes,
+    original_mime: str,
+    rendered_bytes: bytes,
+    product_title: str,
+    mode: StudioWorkflowMode,
+    settings: Settings,
+) -> QualityAuditReport | None:
+    """Free-tier Gemini Vision QA inspector catching debris blobs, floating physics, or product distortion."""
+    if not settings.has_gemini:
+        return None
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    qa_prompt = (
+        f"Compare Image 1 (original photo of '{product_title}') with Image 2 (AI-rendered commercial studio shot, mode={mode}). "
+        "Inspect strictly like a senior e-commerce art director deciding if a paying brand can publish Image 2:\n"
+        "- Are there ANY weird AI artifacts, stray blobs, debris, melted scraps, or extra objects near the tires/base/edges?\n"
+        "- Are there duplicate ghost products or leftover original background clutter trapped in spokes/gaps?\n"
+        "- Is the product's geometry/color faithful and physically grounded with plausible lighting and shadows?\n"
+        "Respond strictly with JSON:\n"
+        '{"passed": true/false, "score": 0-100, "product_fidelity_ok": true/false, "lighting_match_ok": true/false, '
+        '"artifacts_found": ["short specific defect if any"], "fix_hint": "concise 10-18 word correction instruction if passed is false, else empty string"}\n'
+        "Set passed=false if score < 80 OR if any obvious artifact/debris/duplicate/floating defect exists."
+    )
+    parts: list[Any] = [
+        qa_prompt,
+        types.Part.from_bytes(data=original_bytes, mime_type=original_mime or "image/jpeg"),
+        types.Part.from_bytes(data=rendered_bytes, mime_type="image/webp"),
+    ]
+    for candidate_model in settings.text_model_chain:
+        try:
+            resp = client.models.generate_content(
+                model=candidate_model,
+                contents=parts,
+                config=types.GenerateContentConfig(
+                    temperature=0.1,
+                    response_mime_type="application/json",
+                ),
+            )
+            data = _extract_json_block(resp.text or "{}")
+            score = max(0, min(100, int(data.get("score", 85))))
+            artifacts = [str(a).strip() for a in (data.get("artifacts_found") or []) if str(a).strip()][:5]
+            passed = bool(data.get("passed", score >= 80)) and score >= 80 and not artifacts
+            return QualityAuditReport(
+                passed=passed,
+                score=score,
+                product_fidelity_ok=bool(data.get("product_fidelity_ok", True)),
+                lighting_match_ok=bool(data.get("lighting_match_ok", True)),
+                artifacts_found=artifacts,
+                fix_hint=str(data.get("fix_hint") or "").strip()[:220],
+            )
+        except Exception as exc:  # noqa: BLE001
+            _ = exc
+            continue
+    return None

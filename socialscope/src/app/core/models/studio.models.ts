@@ -2,6 +2,7 @@ export type MarketplaceId = 'amazon' | 'shopify' | 'ebay' | 'etsy';
 export type ConfidenceStatus = 'verified' | 'needs_review' | 'missing_required';
 export type StudioWorkflowMode = 'amazon_white_hero' | 'ad_style_transfer' | 'lifestyle_studio';
 export type StudioEnginePreference = 'auto' | 'gemini' | 'comfyui' | 'local_fallback';
+export type StudioQualityMode = 'pristine' | 'fast';
 export type ProductScale = 'tabletop_small' | 'tabletop_medium' | 'apparel' | 'large_floor';
 export type OverlayLayoutMode = 'clean' | 'card' | 'top' | 'bottom';
 
@@ -125,12 +126,23 @@ export interface ImageComplianceReport {
   notes: string[];
 }
 
+export interface QualityAuditReport {
+  passed: boolean;
+  score: number;
+  product_fidelity_ok: boolean;
+  lighting_match_ok: boolean;
+  artifacts_found: string[];
+  fix_hint: string;
+  auto_retried: boolean;
+}
+
 export interface StudioGenerateResponse {
   engine_used: 'gemini' | 'comfyui' | 'local_fallback';
   mode: StudioWorkflowMode;
   image_base64: string;
   mime_type: string;
   compliance: ImageComplianceReport;
+  quality_audit?: QualityAuditReport | null;
   workflow_template: string | null;
   notes: string[];
 }

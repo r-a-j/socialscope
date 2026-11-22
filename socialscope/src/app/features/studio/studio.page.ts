@@ -13,6 +13,7 @@ import {
   OverlayLayoutMode,
   ScenePreset,
   StudioEnginePreference,
+  StudioQualityMode,
   StudioWorkflowMode,
 } from '../../core/models/studio.models';
 import { BrandStore } from '../../core/store/brand.store';
@@ -33,6 +34,8 @@ export class StudioPage {
 
   readonly mode = signal<StudioWorkflowMode>('amazon_white_hero');
   readonly engine = signal<StudioEnginePreference>('auto');
+  readonly quality = signal<StudioQualityMode>('pristine');
+  readonly autoQcRetry = signal(true);
   readonly aspectRatio = signal<'1:1' | '4:5' | '9:16'>('1:1');
   readonly customPrompt = signal('');
   readonly generating = signal(false);
@@ -192,6 +195,8 @@ export class StudioPage {
       const res = await this.workspace.generateStudioCreative({
         mode: this.mode(),
         engine: this.engine(),
+        quality: this.quality(),
+        autoQcRetry: this.autoQcRetry(),
         aspectRatio: this.aspectRatio(),
         customPrompt: this.customPrompt(),
         safetyVerified: true,

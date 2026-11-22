@@ -22,6 +22,7 @@ import {
   StudioEnginePreference,
   StudioGenerateResponse,
   StudioProgressEvent,
+  StudioQualityMode,
   StudioWorkflowMode,
 } from '../models/studio.models';
 import { ApiClientService } from '../services/api-client.service';
@@ -439,6 +440,8 @@ export const WorkspaceStore = signalStore(
         async generateStudioCreative(params: {
           mode: StudioWorkflowMode;
           engine: StudioEnginePreference;
+          quality?: StudioQualityMode;
+          autoQcRetry?: boolean;
           aspectRatio: '1:1' | '4:5' | '9:16';
           customPrompt: string;
           safetyVerified: boolean;
@@ -459,6 +462,8 @@ export const WorkspaceStore = signalStore(
               {
                 mode: params.mode,
                 engine: params.engine,
+                quality: params.quality ?? 'pristine',
+                auto_qc_retry: params.autoQcRetry ?? true,
                 product_image_base64: store.sourceImageBase64(),
                 product_mime_type: store.sourceImageMime(),
                 style_reference_base64: store.styleRefBase64() || null,

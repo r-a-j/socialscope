@@ -34,15 +34,18 @@ from app.services.demo_fixtures import DEMO_FIXTURES
 from app.services.gemini_service import (
     GeminiImageQuotaUnavailableError,
     build_heuristic_extraction,
+    compile_kontext_edit_prompt,
     default_scene_presets_for_scale,
     distill_ad_style_prompt,
     extract_product_with_gemini,
     generate_studio_image_with_gemini,
+    inspect_rendered_creative,
 )
 from app.services.image_compliance import (
     analyze_image_compliance,
     render_local_studio_fallback,
 )
+from app.services.image_preprocess import preprocess_for_studio
 from app.services.instagram_service import fetch_instagram_business_media
 from app.services.marketplaces.registry import evaluate_marketplaces
 from app.services.safety_guard import (
@@ -291,6 +294,7 @@ async def _run_studio_generation(
     engine_used: str = "local_fallback"
     workflow_template: str | None = None
     rendered_bytes: bytes | None = None
+    quality_audit = None
 
     if req.engine == "local_fallback":
         engine_order = ["local_fallback"]
@@ -343,34 +347,17 @@ async def _run_studio_generation(
                 direction = req.custom_prompt.strip() or style_cue or fallback_scene
 
                 if comfy_caps.get("kontext_ready"):
-                    # True 3D instruction-based FLUX.1-Kontext editing & physical relighting
-                    if req.mode == "amazon_white_hero":
-                        prompt = (
-                            f"Keep this exact {req.product_title} from the input photo completely unchanged in geometry, "
-                            "colors, brand logos, and fine details. Cleanly remove the entire original background including "
-                            "any clutter visible through spokes, handles, or openings. Place the product centered on a pure "
-                            "solid seamless white (#FFFFFF) studio background filling roughly 85% of the frame with even "
-                            "commercial studio lighting and only a subtle soft grounded contact shadow beneath it. "
-                            "Zero extra props, zero text, zero watermarks."
-                        )
-                    else:
-                        scale_ground = (
-                            "standing upright on the real full-size architectural floor or ground surface at true life-size scale"
-                            if req.product_scale == "large_floor"
-                            else "resting naturally on the surface at accurate physical scale"
-                        )
-                        prompt = (
-                            f"Keep this exact {req.product_title} from the input photo completely unchanged in shape, colors, "
-                            "brand markings, and physical details, while completely replacing the entire original background "
-                            "(including through all gaps and openings) and physically relighting the product to match the new scene. "
-                            f"{direction}. {style_cue + '. ' if style_cue and style_cue != direction else ''}"
-                            f"Position the product {scale_ground} with matched camera perspective, crisp realistic cast shadows, "
-                            "and natural matching light reflections across its frame and surfaces. "
-                            f"Brand lighting mood: {req.brand_dna.lighting_style}. "
-                            "Clean uncluttered background with generous negative space, commercial medium-format photograph, zero text or watermarks."
-                        )
+                    await _send("cutout", 13, "Optimizing FLUX.1-Kontext surgical edit prompt", "Enforcing swept ground, scale & zero debris", "comfyui")
+                    prompt = await compile_kontext_edit_prompt(
+                        mode=req.mode,
+                        product_title=req.product_title,
+                        product_scale=req.product_scale,
+                        user_direction=direction,
+                        style_cue=style_cue,
+                        brand_dna=req.brand_dna,
+                        settings=settings,
+                    )
                 else:
-                    # Legacy SDXL masked outpainting prompt (scene-only to avoid duplicate objects)
                     scene_parts = [
                         "minimalist luxury studio scene with clean uncluttered background",
                         direction,
@@ -388,10 +375,63 @@ async def _run_studio_generation(
                     style_bytes=style_bytes,
                     style_mime=style_mime,
                     aspect_ratio=req.aspect_ratio,
+                    quality=req.quality,
                     progress_cb=emit,
                 )
                 engine_used = "comfyui"
-                notes.append(f"Rendered locally on GPU via headless ComfyUI ('{workflow_template}').")
+                notes.append(f"Rendered locally on GPU via headless ComfyUI ('{workflow_template}', quality={req.quality}).")
+
+                # Automated AI Vision QA Gate (free Gemini 3.5 Flash Lite) with 1x self-healing retry if artifacts appear
+                if settings.has_gemini and comfy_caps.get("kontext_ready"):
+                    await _send("compliance", 91, "AI Quality Inspector checking for artifacts & lighting", "Comparing rendered shot against original photo", "comfyui")
+                    qa = await inspect_rendered_creative(
+                        original_bytes=product_bytes,
+                        original_mime=product_mime,
+                        rendered_bytes=rendered_bytes,
+                        product_title=req.product_title,
+                        mode=req.mode,
+                        settings=settings,
+                    )
+                    if qa is not None and not qa.passed and req.auto_qc_retry:
+                        defect_summary = "; ".join(qa.artifacts_found) or "visual artifact detected"
+                        notes.append(f"AI QA flagged initial render ({qa.score}/100: {defect_summary}); auto-refined cleanly.")
+                        await _send("sampling", 30, f"AI QA spotted defect ({defect_summary[:48]}) · Auto-refining shot", qa.fix_hint or "Re-rendering with clean swept ground instruction", "comfyui")
+                        retry_prompt = await compile_kontext_edit_prompt(
+                            mode=req.mode,
+                            product_title=req.product_title,
+                            product_scale=req.product_scale,
+                            user_direction=direction,
+                            style_cue=style_cue,
+                            brand_dna=req.brand_dna,
+                            fix_hint=qa.fix_hint or f"Eliminate {defect_summary}; keep floor completely clean and swept.",
+                            settings=settings,
+                        )
+                        retry_bytes, workflow_template = await comfy.run_workflow(
+                            mode=req.mode,
+                            product_bytes=product_bytes,
+                            product_mime=product_mime,
+                            positive_prompt=retry_prompt,
+                            style_bytes=style_bytes,
+                            style_mime=style_mime,
+                            aspect_ratio=req.aspect_ratio,
+                            quality="pristine",
+                            progress_cb=emit,
+                        )
+                        qa_retry = await inspect_rendered_creative(
+                            original_bytes=product_bytes,
+                            original_mime=product_mime,
+                            rendered_bytes=retry_bytes,
+                            product_title=req.product_title,
+                            mode=req.mode,
+                            settings=settings,
+                        )
+                        if qa_retry is None or qa_retry.score >= qa.score:
+                            rendered_bytes = retry_bytes
+                            quality_audit = (qa_retry or qa).model_copy(update={"auto_retried": True})
+                        else:
+                            quality_audit = qa.model_copy(update={"auto_retried": True})
+                    else:
+                        quality_audit = qa
             except Exception as exc:  # noqa: BLE001
                 notes.append(f"ComfyUI render fallback ({type(exc).__name__}: {str(exc)[:140]}).")
                 await _send("routing", 20, "Local GPU render interrupted · Failing over gracefully", str(exc)[:100], "auto")
@@ -416,11 +456,17 @@ async def _run_studio_generation(
                     "Serverless Google GenAI cloud rendering",
                     "gemini",
                 )
+                prepped_cloud_bytes, _ = preprocess_for_studio(
+                    product_bytes,
+                    aspect_ratio=req.aspect_ratio,
+                    pad_to_aspect=False,
+                )
                 rendered_bytes, img_model_used = await generate_studio_image_with_gemini(
-                    product_bytes=product_bytes,
+                    product_bytes=prepped_cloud_bytes,
                     style_reference_bytes=style_bytes,
                     mode=req.mode,
                     product_title=req.product_title,
+                    product_scale=req.product_scale,
                     custom_prompt=req.custom_prompt,
                     aspect_ratio=req.aspect_ratio,
                     brand_dna=req.brand_dna,
@@ -428,6 +474,15 @@ async def _run_studio_generation(
                 )
                 engine_used = "gemini"
                 notes.append(f"Rendered serverlessly with {img_model_used}.")
+                await _send("compliance", 91, "AI Quality Inspector checking cloud render", "Comparing rendered shot against original photo", "gemini")
+                quality_audit = await inspect_rendered_creative(
+                    original_bytes=product_bytes,
+                    original_mime=product_mime,
+                    rendered_bytes=rendered_bytes,
+                    product_title=req.product_title,
+                    mode=req.mode,
+                    settings=settings,
+                )
             except GeminiImageQuotaUnavailableError as exc:
                 notes.append(
                     f"{exc} Start local RTX 3070 ComfyUI (`pnpm run dev:comfy`) or enable Tier 1 billing for cloud renders."
@@ -476,6 +531,7 @@ async def _run_studio_generation(
         image_base64=out_b64,
         mime_type="image/webp",
         compliance=compliance,
+        quality_audit=quality_audit,
         workflow_template=workflow_template,
         notes=notes,
     )
