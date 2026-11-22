@@ -42,8 +42,9 @@ def inject_workflow_parameters(
     checkpoint_name: str = DEFAULT_CHECKPOINT,
     positive_prompt: str = "",
     negative_prompt: str = (
-        "text, typography, watermark, logo overlay, deformed product, floating object, "
-        "unrealistic shadow, blurry, low quality, cartoon, illustration, CGI plastic"
+        "extra objects, duplicate product, second item, pair, additional shoes, extra bottles, "
+        "clutter, props behind subject, text, typography, watermark, logo overlay, "
+        "deformed, floating, unrealistic shadow, blurry, low quality, cartoon, CGI plastic"
     ),
     seed: int | None = None,
     width: int = 1024,

@@ -302,14 +302,16 @@ async def generate_studio_asset(
                     if style_cue:
                         notes.append("Distilled reference ad art direction via Gemini Vision.")
 
-                prompt_parts = [
-                    f"Ultra-photorealistic commercial product photography of {req.product_title}",
+                # For masked background outpainting, describe ONLY the studio scene/surface/lighting
+                # (naming the product in the positive prompt causes diffusion to draw duplicate items behind it).
+                scene_parts = [
+                    "minimalist luxury studio scene with clean uncluttered background",
                     req.custom_prompt.strip(),
                     style_cue,
                     req.brand_dna.lighting_style,
-                    "realistic grounded contact shadow beneath product, tactile architectural studio surface, crisp medium-format editorial depth of field, zero text or watermarks",
+                    "empty architectural backdrop behind subject, realistic soft grounded contact shadow directly beneath the object on the surface, medium-format commercial photography, shallow depth of field, natural color harmony",
                 ]
-                prompt = ", ".join(p for p in prompt_parts if p)
+                prompt = ", ".join(p for p in scene_parts if p)
 
                 rendered_bytes, workflow_template = await comfy.run_workflow(
                     mode=req.mode,
