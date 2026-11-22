@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -20,14 +27,17 @@ import { WorkspaceStore } from '../../core/store/workspace.store';
 export class StudioPage {
   readonly brand = inject(BrandStore);
   readonly workspace = inject(WorkspaceStore);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly mode = signal<StudioWorkflowMode>('amazon_white_hero');
   readonly engine = signal<StudioEnginePreference>('auto');
   readonly aspectRatio = signal<'1:1' | '4:5' | '9:16'>('1:1');
   readonly customPrompt = signal('');
   readonly generating = signal(false);
+  readonly elapsedSeconds = signal(0);
   readonly errorText = signal<string | null>(null);
   readonly exportStatus = signal<string>('');
+  private elapsedTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly workflows: { id: StudioWorkflowMode; label: string; hint: string }[] = [
     { id: 'amazon_white_hero', label: 'Amazon White Hero', hint: '#FFFFFF + >=85% fill check' },
@@ -35,7 +45,70 @@ export class StudioPage {
     { id: 'lifestyle_studio', label: 'Brand DNA Scene', hint: 'Editorial storefront campaign look' },
   ];
 
+  readonly pipelineSteps = [
+    { key: 'routing', label: '1. Route' },
+    { key: 'cutout', label: '2. Cutout' },
+    { key: 'sampling', label: '3. Render' },
+    { key: 'compliance', label: '4. Verify' },
+  ] as const;
+
   readonly showCreativeLayers = computed(() => this.mode() !== 'amazon_white_hero');
+
+  readonly activeRouteBadge = computed(() => {
+    const h = this.workspace.health()?.engines;
+    const pref = this.engine();
+    if (pref === 'local_fallback') {
+      return { tone: 'neutral', text: 'Local Processor' };
+    }
+    if (pref === 'comfyui' || (pref === 'auto' && h?.studio_auto_priority !== 'gemini_first' && h?.comfyui_online)) {
+      return {
+        tone: h?.comfyui_online ? 'verified' : 'review',
+        text: h?.comfyui_online ? 'Local GPU · RTX Ready' : 'Local GPU · Offline (Will Failover)',
+      };
+    }
+    if (h?.gemini_configured) {
+      return { tone: 'accent', text: `Cloud · ${h.gemini_image_model}` };
+    }
+    return { tone: 'neutral', text: 'Local Studio Fallback' };
+  });
+
+  readonly activeEngineTag = computed(() => {
+    const eng = this.workspace.studioProgress()?.engine;
+    if (eng === 'comfyui') return 'LOCAL RTX GPU';
+    if (eng === 'gemini') return 'CLOUD GEMINI';
+    if (eng === 'local_fallback') return 'LOCAL PROCESSOR';
+    return 'HYBRID ROUTER';
+  });
+
+  readonly stageIndex = computed(() => {
+    const st = this.workspace.studioProgress()?.stage;
+    if (st === 'routing') return 0;
+    if (st === 'cutout' || st === 'staging') return 1;
+    if (st === 'sampling') return 2;
+    if (st === 'compliance' || st === 'done') return 3;
+    return 0;
+  });
+
+  constructor() {
+    void this.workspace.fetchHealth();
+    this.destroyRef.onDestroy(() => this.stopTimer());
+  }
+
+  private startTimer(): void {
+    this.stopTimer();
+    const startMs = Date.now();
+    this.elapsedSeconds.set(0);
+    this.elapsedTimer = setInterval(() => {
+      this.elapsedSeconds.set((Date.now() - startMs) / 1000);
+    }, 100);
+  }
+
+  private stopTimer(): void {
+    if (this.elapsedTimer) {
+      clearInterval(this.elapsedTimer);
+      this.elapsedTimer = null;
+    }
+  }
 
   updateOverlay<K extends keyof CreativeOverlayState>(key: K, value: CreativeOverlayState[K]): void {
     this.workspace.updateOverlay(key, value);
@@ -54,18 +127,23 @@ export class StudioPage {
     this.generating.set(true);
     this.errorText.set(null);
     this.exportStatus.set('');
+    this.startTimer();
     try {
-      await this.workspace.generateStudioCreative({
+      const res = await this.workspace.generateStudioCreative({
         mode: this.mode(),
         engine: this.engine(),
         aspectRatio: this.aspectRatio(),
         customPrompt: this.customPrompt(),
         safetyVerified: true,
       });
+      this.exportStatus.set(
+        `Rendered via ${res.engine_used} in ${this.elapsedSeconds().toFixed(1)}s.`,
+      );
     } catch (err: unknown) {
       const e = err as { error?: { detail?: string }; message?: string };
       this.errorText.set(e?.error?.detail || e?.message || 'Generation failed.');
     } finally {
+      this.stopTimer();
       this.generating.set(false);
     }
   }

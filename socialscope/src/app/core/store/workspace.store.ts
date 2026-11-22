@@ -19,6 +19,7 @@ import {
   MarketplaceValidationResult,
   StudioEnginePreference,
   StudioGenerateResponse,
+  StudioProgressEvent,
   StudioWorkflowMode,
 } from '../models/studio.models';
 import { ApiClientService } from '../services/api-client.service';
@@ -40,6 +41,7 @@ interface WorkspaceState {
   lastExtractProvider: string;
   extractWarnings: string[];
   studioResult: StudioGenerateResponse | null;
+  studioProgress: StudioProgressEvent | null;
   studioGallery: StudioGenerateResponse[];
   creativeOverlay: CreativeOverlayState;
 }
@@ -60,6 +62,7 @@ const initialState: WorkspaceState = {
   lastExtractProvider: '',
   extractWarnings: [],
   studioResult: null,
+  studioProgress: null,
   studioGallery: [],
   creativeOverlay: {
     showHeader: true,
@@ -327,29 +330,50 @@ export const WorkspaceStore = signalStore(
           safetyVerified: boolean;
         }): Promise<StudioGenerateResponse> {
           const product = store.activeProduct();
-          const res = await api.generateStudio({
-            mode: params.mode,
-            engine: params.engine,
-            product_image_base64: store.sourceImageBase64(),
-            product_mime_type: store.sourceImageMime(),
-            style_reference_base64: store.styleRefBase64() || null,
-            style_reference_mime_type: store.styleRefBase64() ? store.styleRefMime() : null,
-            product_title: product?.title || 'Artisan Product',
-            custom_prompt: params.customPrompt,
-            aspect_ratio: params.aspectRatio,
-            brand_dna: brandStore.dna(),
-            client_safety_verified: params.safetyVerified,
+          patchState(store, {
+            studioProgress: {
+              stage: 'routing',
+              percent: 3,
+              label: 'Connecting to hybrid studio router...',
+              detail: 'Checking active GPU / cloud engine',
+              engine: params.engine,
+            },
           });
 
-          const heroUrl = `data:${res.mime_type};base64,${res.image_base64}`;
-          patchState(store, {
-            studioResult: res,
-            studioGallery: [res, ...store.studioGallery()].slice(0, 6),
-          });
-          if (product) {
-            void persistDraft(product, store.sourceImageDataUrl(), heroUrl);
+          try {
+            const res = await api.generateStudioStream(
+              {
+                mode: params.mode,
+                engine: params.engine,
+                product_image_base64: store.sourceImageBase64(),
+                product_mime_type: store.sourceImageMime(),
+                style_reference_base64: store.styleRefBase64() || null,
+                style_reference_mime_type: store.styleRefBase64() ? store.styleRefMime() : null,
+                product_title: product?.title || 'Artisan Product',
+                custom_prompt: params.customPrompt,
+                aspect_ratio: params.aspectRatio,
+                brand_dna: brandStore.dna(),
+                client_safety_verified: params.safetyVerified,
+              },
+              (ev) => {
+                patchState(store, { studioProgress: ev });
+              },
+            );
+
+            const heroUrl = `data:${res.mime_type};base64,${res.image_base64}`;
+            patchState(store, {
+              studioResult: res,
+              studioProgress: null,
+              studioGallery: [res, ...store.studioGallery()].slice(0, 6),
+            });
+            if (product) {
+              void persistDraft(product, store.sourceImageDataUrl(), heroUrl);
+            }
+            return res;
+          } catch (err) {
+            patchState(store, { studioProgress: null });
+            throw err;
           }
-          return res;
         },
       };
     },

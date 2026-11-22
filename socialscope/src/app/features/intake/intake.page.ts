@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DraftListingDocType } from '../../core/database/schemas/draft-listing.schema';
@@ -20,14 +20,46 @@ export class IntakePage {
   readonly safety = inject(ImageSafetyService);
   private readonly normalizer = inject(ImageNormalizerService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly caption = signal('');
   readonly busy = signal(false);
+  readonly busyStage = signal('');
+  readonly busyElapsed = signal(0);
   readonly errorBanner = signal<string | null>(null);
   readonly productScan = signal<SafetyScanResult | null>(null);
   readonly styleScan = signal<SafetyScanResult | null>(null);
   readonly productMeta = signal<string>('');
   readonly styleMeta = signal<string>('');
+  private busyTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.stopBusyTimer());
+  }
+
+  private startBusy(stage: string): void {
+    this.stopBusyTimer();
+    this.busy.set(true);
+    this.busyStage.set(stage);
+    this.busyElapsed.set(0);
+    const t0 = Date.now();
+    this.busyTimer = setInterval(() => {
+      this.busyElapsed.set((Date.now() - t0) / 1000);
+    }, 100);
+  }
+
+  private stopBusyTimer(): void {
+    if (this.busyTimer) {
+      clearInterval(this.busyTimer);
+      this.busyTimer = null;
+    }
+  }
+
+  private finishBusy(): void {
+    this.stopBusyTimer();
+    this.busy.set(false);
+    this.busyStage.set('');
+  }
 
   async onProductSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
@@ -86,7 +118,10 @@ export class IntakePage {
       );
       return;
     }
-    this.busy.set(true);
+    const textModel = this.workspace.health()?.engines?.gemini_configured
+      ? `Extracting product schema via ${this.workspace.health()?.engines?.gemini_text_model} (Cloud)...`
+      : 'Extracting product schema via local deterministic extractor...';
+    this.startBusy(textModel);
     this.errorBanner.set(null);
     try {
       await this.workspace.extractFromUpload(this.caption(), Boolean(this.productScan()?.safe));
@@ -94,12 +129,12 @@ export class IntakePage {
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
     } finally {
-      this.busy.set(false);
+      this.finishBusy();
     }
   }
 
   async loadDemoPost(post: DemoInstagramPost, targetRoute: '/listings' | '/studio'): Promise<void> {
-    this.busy.set(true);
+    this.startBusy('Scoring 4 marketplace schemas (Amazon, Shopify, eBay, Etsy)...');
     this.errorBanner.set(null);
     try {
       await this.workspace.extractFromDemo(post);
@@ -107,12 +142,12 @@ export class IntakePage {
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
     } finally {
-      this.busy.set(false);
+      this.finishBusy();
     }
   }
 
   async openSavedDraft(draft: DraftListingDocType, targetRoute: '/listings' | '/studio'): Promise<void> {
-    this.busy.set(true);
+    this.startBusy('Restoring RxDB draft & re-scoring 4 marketplaces...');
     this.errorBanner.set(null);
     try {
       await this.workspace.resumeDraft(draft);
@@ -120,7 +155,7 @@ export class IntakePage {
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
     } finally {
-      this.busy.set(false);
+      this.finishBusy();
     }
   }
 

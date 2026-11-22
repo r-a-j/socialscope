@@ -12,6 +12,7 @@ import {
   MarketplaceValidationResult,
   StudioEnginePreference,
   StudioGenerateResponse,
+  StudioProgressEvent,
   StudioWorkflowMode,
 } from '../models/studio.models';
 
@@ -71,5 +72,83 @@ export class ApiClientService {
     return firstValueFrom(
       this.http.post<StudioGenerateResponse>(`${this.base}/api/studio/generate`, payload),
     );
+  }
+
+  async generateStudioStream(
+    payload: {
+      mode: StudioWorkflowMode;
+      engine: StudioEnginePreference;
+      product_image_base64: string;
+      product_mime_type: string;
+      style_reference_base64: string | null;
+      style_reference_mime_type: string | null;
+      product_title: string;
+      custom_prompt: string;
+      aspect_ratio: '1:1' | '4:5' | '9:16';
+      brand_dna: BrandDNA;
+      client_safety_verified: boolean;
+    },
+    onProgress: (ev: StudioProgressEvent) => void,
+  ): Promise<StudioGenerateResponse> {
+    const resp = await fetch(`${this.base}/api/studio/generate/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!resp.ok || !resp.body) {
+      return this.generateStudio(payload);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalResult: StudioGenerateResponse | null = null;
+
+    const processFrame = (frame: string): void => {
+      const lines = frame.split(/\r?\n/);
+      let eventName = 'message';
+      const dataLines: string[] = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (!dataLines.length) return;
+      const parsed = JSON.parse(dataLines.join('\n')) as Record<string, unknown>;
+      if (eventName === 'progress') {
+        onProgress(parsed as unknown as StudioProgressEvent);
+      } else if (eventName === 'result') {
+        finalResult = parsed as unknown as StudioGenerateResponse;
+      } else if (eventName === 'error') {
+        throw new Error(String(parsed['detail'] || 'Studio generation error.'));
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() ?? '';
+      for (const frame of frames) {
+        if (frame.trim()) {
+          processFrame(frame);
+        }
+      }
+    }
+    if (buffer.trim()) {
+      processFrame(buffer);
+    }
+
+    if (!finalResult) {
+      throw new Error('Studio stream ended before returning an image.');
+    }
+    return finalResult;
   }
 }

@@ -102,3 +102,23 @@ def test_workflows_endpoint_lists_all_three_templates():
     assert resp.status_code == 200
     modes = {w["mode"] for w in resp.json()["workflows"]}
     assert modes == {"amazon_white_hero", "ad_style_transfer", "lifestyle_studio"}
+
+
+def test_studio_generate_stream_emits_progress_and_result():
+    img_b64 = _sample_image_b64()
+    resp = client.post(
+        "/api/studio/generate/stream",
+        json={
+            "mode": "amazon_white_hero",
+            "engine": "local_fallback",
+            "product_image_base64": img_b64,
+            "product_mime_type": "image/png",
+            "product_title": "Saddle Tan Leather Bag",
+            "client_safety_verified": True,
+        },
+    )
+    assert resp.status_code == 200
+    assert "text/event-stream" in resp.headers.get("content-type", "")
+    assert "event: progress" in resp.text
+    assert "event: result" in resp.text
+    assert '"percent": 100' in resp.text

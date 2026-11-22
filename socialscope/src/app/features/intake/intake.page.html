@@ -17,6 +17,18 @@
     </div>
   </header>
 
+  @if (busy()) {
+    <div class="extract-progress" role="status" aria-live="polite">
+      <div class="extract-progress__row">
+        <span>{{ busyStage() || 'Processing product...' }}</span>
+        <span class="font-mono">{{ busyElapsed().toFixed(1) }}s</span>
+      </div>
+      <div class="extract-progress__track">
+        <div class="extract-progress__sweep"></div>
+      </div>
+    </div>
+  }
+
   @if (errorBanner(); as msg) {
     <div class="alert-banner" role="alert">
       <strong>Safety / Validation Notice:</strong> {{ msg }}

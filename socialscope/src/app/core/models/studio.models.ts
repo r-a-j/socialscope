@@ -165,6 +165,16 @@ export interface SafetyScanResult {
   topClass?: string;
 }
 
+export interface StudioProgressEvent {
+  stage: 'routing' | 'cutout' | 'staging' | 'sampling' | 'compliance' | 'done';
+  percent: number;
+  label: string;
+  detail?: string;
+  engine: 'auto' | 'comfyui' | 'gemini' | 'local_fallback';
+  step?: number;
+  total_steps?: number;
+}
+
 export interface CreativeOverlayState {
   showHeader: boolean;
   headerText: string;

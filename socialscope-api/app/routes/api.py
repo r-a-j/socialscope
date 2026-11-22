@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import Settings, get_settings
@@ -228,12 +232,35 @@ async def list_studio_workflows() -> dict[str, Any]:
     return {"workflows": items}
 
 
-@router.post("/studio/generate", response_model=StudioGenerateResponse)
-async def generate_studio_asset(
+ProgressEmitter = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+async def _run_studio_generation(
     req: StudioGenerateRequest,
-    settings: SettingsDep,
+    settings: Settings,
+    emit: ProgressEmitter | None = None,
 ) -> StudioGenerateResponse:
-    """Dual-engine visual studio: Gemini Image (cloud) / Headless ComfyUI (GPU) / Local fallback."""
+    """Shared hybrid visual studio pipeline emitting real progress for local GPU, cloud, and fallback."""
+
+    async def _send(
+        stage: str,
+        percent: int,
+        label: str,
+        detail: str = "",
+        engine: str = "auto",
+    ) -> None:
+        if emit is not None:
+            await emit(
+                {
+                    "stage": stage,
+                    "percent": max(0, min(100, percent)),
+                    "label": label,
+                    "detail": detail,
+                    "engine": engine,
+                }
+            )
+
+    await _send("routing", 4, "Validating safety guardrails & product image", "Checking magic bytes & prompt safety")
     screen_text_prompt(req.product_title, req.custom_prompt, req.brand_dna.lighting_style)
 
     product_bytes, product_mime = decode_and_validate_image(
@@ -259,7 +286,6 @@ async def generate_studio_asset(
     workflow_template: str | None = None
     rendered_bytes: bytes | None = None
 
-    # Build ordered hybrid fallback chain (local dev = ComfyUI-first -> Gemini -> Pillow; Vercel = Gemini-first -> remote ComfyUI -> Pillow)
     if req.engine == "local_fallback":
         engine_order = ["local_fallback"]
     elif req.engine == "comfyui":
@@ -278,6 +304,7 @@ async def generate_studio_asset(
         if candidate == "comfyui":
             if not settings.should_probe_comfyui:
                 continue
+            await _send("routing", 10, "Checking local RTX GPU worker (127.0.0.1:8188)", "Smart hybrid router", "comfyui")
             comfy = ComfyUIHeadlessClient(
                 settings.comfyui_base_url,
                 timeout_seconds=settings.comfyui_timeout_seconds,
@@ -286,13 +313,16 @@ async def generate_studio_asset(
             if not await comfy.is_available():
                 if req.engine == "comfyui":
                     notes.append("Headless ComfyUI worker is offline on 127.0.0.1:8188; falling back gracefully.")
+                    await _send("routing", 18, "Local ComfyUI offline · Switching to local processor", "Start with pnpm run dev:comfy", "local_fallback")
                 else:
                     notes.append("Local ComfyUI worker offline; auto-switching to cloud studio engine.")
+                    await _send("routing", 16, "Local GPU offline · Auto-switching to Gemini Cloud", "Zero-downtime hybrid failover", "gemini")
                 continue
 
             try:
                 style_cue = ""
                 if req.mode == "ad_style_transfer" and style_bytes is not None:
+                    await _send("cutout", 12, "Distilling reference ad lighting & mood (Gemini Vision)", "Analyzing palette, surface & shadows", "comfyui")
                     style_cue = await distill_ad_style_prompt(
                         style_reference_bytes=style_bytes,
                         style_mime=style_mime or "image/jpeg",
@@ -302,8 +332,6 @@ async def generate_studio_asset(
                     if style_cue:
                         notes.append("Distilled reference ad art direction via Gemini Vision.")
 
-                # For masked background outpainting, describe ONLY the studio scene/surface/lighting
-                # (naming the product in the positive prompt causes diffusion to draw duplicate items behind it).
                 scene_parts = [
                     "minimalist luxury studio scene with clean uncluttered background",
                     req.custom_prompt.strip(),
@@ -321,11 +349,13 @@ async def generate_studio_asset(
                     style_bytes=style_bytes,
                     style_mime=style_mime,
                     aspect_ratio=req.aspect_ratio,
+                    progress_cb=emit,
                 )
                 engine_used = "comfyui"
                 notes.append(f"Rendered locally on GPU via headless ComfyUI ('{workflow_template}').")
             except Exception as exc:  # noqa: BLE001
                 notes.append(f"ComfyUI render fallback ({type(exc).__name__}: {str(exc)[:140]}).")
+                await _send("routing", 20, "Local GPU render interrupted · Failing over gracefully", str(exc)[:100], "auto")
 
         elif candidate == "gemini":
             if not settings.has_gemini:
@@ -333,6 +363,20 @@ async def generate_studio_asset(
                     notes.append("GEMINI_API_KEY is not configured; falling back to local studio processor.")
                 continue
             try:
+                await _send(
+                    "cutout",
+                    28,
+                    f"Uploading product & Brand DNA to Cloud ({settings.gemini_image_model})",
+                    "Multimodal cloud studio request",
+                    "gemini",
+                )
+                await _send(
+                    "sampling",
+                    56,
+                    f"Generating commercial studio render via {settings.gemini_image_model}",
+                    "Serverless Google GenAI cloud rendering",
+                    "gemini",
+                )
                 rendered_bytes, img_model_used = await generate_studio_image_with_gemini(
                     product_bytes=product_bytes,
                     style_reference_bytes=style_bytes,
@@ -349,10 +393,25 @@ async def generate_studio_asset(
                 notes.append(
                     f"{exc} Start local RTX 3070 ComfyUI (`pnpm run dev:comfy`) or enable Tier 1 billing for cloud renders."
                 )
+                await _send(
+                    "routing",
+                    64,
+                    "Cloud image quota is Free Tier (0/0) · Using local studio processor",
+                    "Link Tier 1 billing or start local RTX ComfyUI",
+                    "local_fallback",
+                )
             except Exception as exc:  # noqa: BLE001
                 notes.append(f"Gemini image generation fallback ({type(exc).__name__}); using local studio processor.")
+                await _send("routing", 64, "Cloud engine unavailable · Switching to local processor", type(exc).__name__, "local_fallback")
 
         elif candidate == "local_fallback":
+            await _send(
+                "sampling",
+                76,
+                "Composing deterministic studio hero locally",
+                "Pure #FFFFFF framing & aspect ratio processor",
+                "local_fallback",
+            )
             rendered_bytes, fallback_notes = render_local_studio_fallback(
                 product_bytes=product_bytes,
                 mode=req.mode,
@@ -363,8 +422,15 @@ async def generate_studio_asset(
             engine_used = "local_fallback"
             notes.extend(fallback_notes)
 
+    if rendered_bytes is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Visual Studio failed to produce an output image.",
+        )
+    await _send("compliance", 95, "Running marketplace image compliance check", "Checking resolution, border purity & fill ratio", engine_used)
     compliance = analyze_image_compliance(rendered_bytes)
     out_b64 = base64.b64encode(rendered_bytes).decode("ascii")
+    await _send("done", 100, "Studio render complete", f"Engine: {engine_used}", engine_used)
     return StudioGenerateResponse(
         engine_used=engine_used,  # type: ignore[arg-type]
         mode=req.mode,
@@ -373,4 +439,59 @@ async def generate_studio_asset(
         compliance=compliance,
         workflow_template=workflow_template,
         notes=notes,
+    )
+
+
+@router.post("/studio/generate", response_model=StudioGenerateResponse)
+async def generate_studio_asset(
+    req: StudioGenerateRequest,
+    settings: SettingsDep,
+) -> StudioGenerateResponse:
+    """Dual-engine visual studio: Headless ComfyUI (Local GPU) / Gemini Cloud / Local fallback."""
+    return await _run_studio_generation(req, settings)
+
+
+@router.post("/studio/generate/stream")
+async def generate_studio_asset_stream(
+    req: StudioGenerateRequest,
+    settings: SettingsDep,
+) -> StreamingResponse:
+    """SSE streaming endpoint emitting live step-by-step progress for local GPU and cloud renders."""
+    queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue()
+
+    async def _emit(event_payload: dict[str, Any]) -> None:
+        await queue.put(("progress", event_payload))
+
+    async def _worker() -> None:
+        try:
+            result = await _run_studio_generation(req, settings, emit=_emit)
+            await queue.put(("result", result.model_dump()))
+        except HTTPException as exc:
+            await queue.put(("error", {"detail": str(exc.detail), "status": exc.status_code}))
+        except Exception as exc:  # noqa: BLE001
+            await queue.put(("error", {"detail": str(exc) or type(exc).__name__, "status": 500}))
+        finally:
+            await queue.put(None)
+
+    async def _event_stream() -> AsyncIterator[str]:
+        task = asyncio.create_task(_worker())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                ev_name, payload = item
+                yield f"event: {ev_name}\ndata: {json.dumps(payload)}\n\n"
+        finally:
+            if not task.done():
+                task.cancel()
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import io
 import json
 import secrets
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,8 @@ import httpx
 from PIL import Image, ImageDraw, ImageFilter
 
 from app.models.listing import StudioWorkflowMode
+
+ProgressCallback = Callable[[dict[str, Any]], Awaitable[None]]
 
 WORKFLOWS_DIR = Path(__file__).resolve().parent.parent / "workflows"
 
@@ -226,37 +230,155 @@ class ComfyUIHeadlessClient:
             payload = resp.json()
             return str(payload.get("name") or filename)
 
-    async def _execute_graph(self, prompt_graph: dict[str, Any], label: str) -> bytes:
-        client_id = f"socialscope-{uuid.uuid4().hex[:10]}"
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-            queue_resp = await client.post(
-                f"{self.base_url}/prompt",
-                json={"prompt": prompt_graph, "client_id": client_id},
-            )
-            if queue_resp.status_code >= 400:
-                raise RuntimeError(f"ComfyUI rejected '{label}': {queue_resp.text[:300]}")
-            prompt_id = queue_resp.json()["prompt_id"]
+    async def _emit(
+        self,
+        cb: ProgressCallback | None,
+        *,
+        stage: str,
+        percent: int,
+        label: str,
+        detail: str = "",
+        step: int | None = None,
+        total_steps: int | None = None,
+    ) -> None:
+        if cb is None:
+            return
+        payload: dict[str, Any] = {
+            "stage": stage,
+            "percent": max(0, min(100, percent)),
+            "label": label,
+            "detail": detail,
+            "engine": "comfyui",
+        }
+        if step is not None and total_steps is not None:
+            payload["step"] = step
+            payload["total_steps"] = total_steps
+        await cb(payload)
 
-            deadline = asyncio.get_running_loop().time() + self.timeout_seconds
-            output_file: dict[str, str] | None = None
-            while asyncio.get_running_loop().time() < deadline:
-                hist_resp = await client.get(f"{self.base_url}/history/{prompt_id}")
-                hist_resp.raise_for_status()
-                hist = hist_resp.json()
-                if prompt_id in hist:
-                    entry = hist[prompt_id]
-                    status_info = entry.get("status") or {}
-                    if status_info.get("status_str") == "error":
-                        raise RuntimeError(f"ComfyUI execution error in '{label}': {status_info}")
-                    outputs = entry.get("outputs", {})
-                    for node_out in outputs.values():
-                        images = node_out.get("images") or []
-                        if images:
-                            output_file = images[0]
+    def _ws_url(self, client_id: str) -> str:
+        ws_base = self.base_url.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+        return f"{ws_base}/ws?clientId={client_id}"
+
+    async def _execute_graph(
+        self,
+        prompt_graph: dict[str, Any],
+        label: str,
+        *,
+        progress_cb: ProgressCallback | None = None,
+        progress_range: tuple[int, int] = (20, 88),
+        node_labels: dict[str, tuple[str, str]] | None = None,
+    ) -> bytes:
+        client_id = f"socialscope-{uuid.uuid4().hex[:10]}"
+        p_start, p_end = progress_range
+
+        async def _ws_listener(
+            prompt_id_holder: list[str],
+            connected_event: asyncio.Event,
+            stop_event: asyncio.Event,
+        ) -> None:
+            if progress_cb is None:
+                connected_event.set()
+                return
+            try:
+                import websockets
+            except ImportError:
+                connected_event.set()
+                return
+            try:
+                async with websockets.connect(self._ws_url(client_id), open_timeout=3) as ws:
+                    connected_event.set()
+                    while not stop_event.is_set():
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=0.6)
+                        except TimeoutError:
+                            continue
+                        if not isinstance(raw, str):
+                            continue
+                        msg = json.loads(raw)
+                        mtype = msg.get("type")
+                        data = msg.get("data") or {}
+                        target_id = prompt_id_holder[0] if prompt_id_holder else ""
+                        if target_id and data.get("prompt_id") and data.get("prompt_id") != target_id:
+                            continue
+                        if mtype == "executing":
+                            node_id = str(data.get("node") or "")
+                            if not node_id and target_id:
+                                return
+                            if node_labels and node_id in node_labels:
+                                stage_name, stage_label = node_labels[node_id]
+                                await self._emit(
+                                    progress_cb,
+                                    stage=stage_name,
+                                    percent=p_start,
+                                    label=stage_label,
+                                    detail=f"ComfyUI node #{node_id} on GPU",
+                                )
+                        elif mtype == "progress":
+                            val = int(data.get("value") or 0)
+                            mx = max(1, int(data.get("max") or 1))
+                            pct = p_start + round((val / mx) * max(1, p_end - p_start))
+                            await self._emit(
+                                progress_cb,
+                                stage="sampling",
+                                percent=pct,
+                                label=f"Rendering studio lighting & scene (Step {val}/{mx})",
+                                detail=f"{self.preferred_checkpoint} on local RTX GPU",
+                                step=val,
+                                total_steps=mx,
+                            )
+            except Exception as exc:  # noqa: BLE001
+                _ = exc
+                connected_event.set()
+                return
+
+        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            stop_event = asyncio.Event()
+            connected_event = asyncio.Event()
+            prompt_id_holder: list[str] = []
+            ws_task: asyncio.Task[None] | None = None
+            if progress_cb is not None:
+                ws_task = asyncio.create_task(_ws_listener(prompt_id_holder, connected_event, stop_event))
+                try:
+                    await asyncio.wait_for(connected_event.wait(), timeout=2.0)
+                except TimeoutError:
+                    pass
+
+            try:
+                queue_resp = await client.post(
+                    f"{self.base_url}/prompt",
+                    json={"prompt": prompt_graph, "client_id": client_id},
+                )
+                if queue_resp.status_code >= 400:
+                    raise RuntimeError(f"ComfyUI rejected '{label}': {queue_resp.text[:300]}")
+                prompt_id = queue_resp.json()["prompt_id"]
+                prompt_id_holder.append(prompt_id)
+
+                deadline = asyncio.get_running_loop().time() + self.timeout_seconds
+                output_file: dict[str, str] | None = None
+                while asyncio.get_running_loop().time() < deadline:
+                    hist_resp = await client.get(f"{self.base_url}/history/{prompt_id}")
+                    hist_resp.raise_for_status()
+                    hist = hist_resp.json()
+                    if prompt_id in hist:
+                        entry = hist[prompt_id]
+                        status_info = entry.get("status") or {}
+                        if status_info.get("status_str") == "error":
+                            raise RuntimeError(f"ComfyUI execution error in '{label}': {status_info}")
+                        outputs = entry.get("outputs", {})
+                        for node_out in outputs.values():
+                            images = node_out.get("images") or []
+                            if images:
+                                output_file = images[0]
+                                break
+                        if output_file:
                             break
-                    if output_file:
-                        break
-                await asyncio.sleep(0.8)
+                    await asyncio.sleep(0.4)
+            finally:
+                stop_event.set()
+                if ws_task is not None:
+                    ws_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await ws_task
 
             if not output_file:
                 raise TimeoutError(f"ComfyUI workflow '{label}' timed out after {self.timeout_seconds}s.")
@@ -282,17 +404,26 @@ class ComfyUIHeadlessClient:
         style_bytes: bytes | None = None,
         style_mime: str | None = None,
         aspect_ratio: str = "1:1",
+        progress_cb: ProgressCallback | None = None,
     ) -> tuple[bytes, str]:
         caps = await self.get_capabilities()
         if not caps["online"]:
             raise RuntimeError("Headless ComfyUI worker is offline.")
 
+        gpu_short = str(caps.get("gpu_name") or "Local GPU").split(":")[1].strip() if ":" in str(caps.get("gpu_name") or "") else str(caps.get("gpu_name") or "Local GPU")
         width, height = {
             "1:1": (1024, 1024),
             "4:5": (896, 1120),
             "9:16": (768, 1344),
         }.get(aspect_ratio, (1024, 1024))
 
+        await self._emit(
+            progress_cb,
+            stage="cutout",
+            percent=14,
+            label="Uploading photo to local RTX GPU worker",
+            detail=gpu_short,
+        )
         run_id = uuid.uuid4().hex[:10]
         prod_ext = product_mime.split("/")[-1].replace("jpeg", "jpg")
         prod_name = await self.upload_image(product_bytes, f"ss_prod_{run_id}.{prod_ext}", product_mime)
@@ -300,12 +431,31 @@ class ComfyUIHeadlessClient:
         # Stage 1: Neural RMBG-2.0 cutout (100% product geometry preservation)
         if not caps["has_rmbg"]:
             raise RuntimeError("ComfyUI-RMBG custom node is not loaded in ComfyUI.")
+        await self._emit(
+            progress_cb,
+            stage="cutout",
+            percent=22,
+            label="Isolating exact product with RMBG-2.0 neural cutout",
+            detail="Preserving logos, stitching & silhouette on GPU",
+        )
         cutout_tpl_name, cutout_tpl = load_workflow_template("amazon_white_hero")
         cutout_graph = inject_workflow_parameters(cutout_tpl, product_image_name=prod_name)
-        cutout_png_bytes = await self._execute_graph(cutout_graph, cutout_tpl_name)
+        cutout_png_bytes = await self._execute_graph(
+            cutout_graph,
+            cutout_tpl_name,
+            progress_cb=progress_cb,
+            progress_range=(24, 36 if mode != "amazon_white_hero" else 76),
+        )
         cutout_rgba = _trim_alpha_cutout(cutout_png_bytes)
 
         if mode == "amazon_white_hero":
+            await self._emit(
+                progress_cb,
+                stage="sampling",
+                percent=84,
+                label="Framing 85% Amazon #FFFFFF hero & grounded contact shadow",
+                detail="1200x1200 pure-white commercial catalog export",
+            )
             hero_webp = _compose_amazon_white_hero(cutout_rgba)
             return hero_webp, cutout_tpl_name
 
@@ -316,6 +466,13 @@ class ComfyUIHeadlessClient:
                 f"No SDXL checkpoint installed in ComfyUI/models/checkpoints (expected {self.preferred_checkpoint})."
             )
 
+        await self._emit(
+            progress_cb,
+            stage="staging",
+            percent=40,
+            label=f"Framing {width}x{height} editorial canvas & locking product pixels",
+            detail=f"Checkpoint: {active_ckpt}",
+        )
         staged_rgba_bytes = _stage_editorial_rgba_canvas(
             cutout_rgba, width, height, aspect_ratio=aspect_ratio
         )
@@ -330,7 +487,25 @@ class ComfyUIHeadlessClient:
             width=width,
             height=height,
         )
-        raw_out = await self._execute_graph(scene_graph, template_name)
+        raw_out = await self._execute_graph(
+            scene_graph,
+            template_name,
+            progress_cb=progress_cb,
+            progress_range=(46, 88),
+            node_labels={
+                "1": ("staging", f"Loading {active_ckpt} into RTX GPU VRAM"),
+                "8": ("sampling", "Running 8-step RealVisXL Lightning lighting pass"),
+                "9": ("sampling", "Decoding high-res scene from GPU latent space"),
+                "12": ("sampling", "Compositing 100% original product over generated scene"),
+            },
+        )
+        await self._emit(
+            progress_cb,
+            stage="compliance",
+            percent=92,
+            label="Encoding studio WebP & running marketplace checks",
+            detail="Verifying dimensions, purity & fill ratio",
+        )
         with Image.open(io.BytesIO(raw_out)) as im:
             buf = io.BytesIO()
             im.convert("RGB").save(buf, format="WEBP", quality=92, method=6)

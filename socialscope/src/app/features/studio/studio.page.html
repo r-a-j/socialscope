@@ -53,9 +53,21 @@
             </button>
           }
         </div>
-        @if (workspace.studioResult(); as res) {
-          <span class="ss-pill ss-pill--accent">Engine: {{ res.engine_used }}</span>
-        }
+        <div class="canvas-card__status">
+          @let routeBadge = activeRouteBadge();
+          <span
+            class="ss-pill"
+            [class.ss-pill--verified]="routeBadge.tone === 'verified'"
+            [class.ss-pill--accent]="routeBadge.tone === 'accent'"
+            [class.ss-pill--review]="routeBadge.tone === 'review'"
+          >
+            <span class="live-dot" [class.live-dot--pulse]="generating()" aria-hidden="true"></span>
+            {{ routeBadge.text }}
+          </span>
+          @if (workspace.studioResult(); as res) {
+            <span class="ss-pill ss-pill--accent">Last: {{ res.engine_used }}</span>
+          }
+        </div>
       </div>
 
       <div class="canvas-stage">
@@ -101,6 +113,44 @@
                 </div>
               </div>
             }
+
+            <!-- Live Streaming Progress HUD (Local RTX GPU / Cloud Gemini / Fallback) -->
+            @if (generating() && workspace.studioProgress(); as prog) {
+              <div class="render-hud" role="status" aria-live="polite">
+                <div class="render-hud__card">
+                  <div class="render-hud__top">
+                    <span class="ss-pill ss-pill--accent">{{ activeEngineTag() }}</span>
+                    <span class="render-hud__clock font-mono">
+                      {{ prog.percent }}% · {{ elapsedSeconds().toFixed(1) }}s
+                    </span>
+                  </div>
+
+                  <strong class="render-hud__label">{{ prog.label }}</strong>
+                  @if (prog.detail) {
+                    <span class="render-hud__detail">{{ prog.detail }}</span>
+                  }
+
+                  <div class="render-hud__bar">
+                    <div
+                      class="render-hud__fill"
+                      [style.width.%]="prog.percent"
+                    ></div>
+                  </div>
+
+                  <div class="render-hud__steps">
+                    @for (st of pipelineSteps; track st.key; let i = $index) {
+                      <span
+                        class="step-chip font-mono"
+                        [class.is-done]="i < stageIndex()"
+                        [class.is-active]="i === stageIndex()"
+                      >
+                        {{ st.label }}
+                      </span>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
           </div>
         } @else {
           <div class="empty-canvas">
@@ -114,6 +164,22 @@
       </div>
 
       <div class="canvas-card__footer">
+        @if (generating() && workspace.studioProgress(); as prog) {
+          <div class="progress-strip" role="status">
+            <div class="progress-strip__row">
+              <span class="progress-strip__text">
+                <strong>{{ activeEngineTag() }}</strong> · {{ prog.label }}
+              </span>
+              <span class="font-mono progress-strip__pct">
+                {{ prog.percent }}% ({{ elapsedSeconds().toFixed(1) }}s)
+              </span>
+            </div>
+            <div class="progress-strip__track">
+              <div class="progress-strip__fill" [style.width.%]="prog.percent"></div>
+            </div>
+          </div>
+        }
+
         <div class="prompt-row">
           <input
             type="text"
