@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "name": "Social Scope: Amazon Pure-White Studio Hero (8GB VRAM Tuned)",
-    "nodes_required": ["BiRefNet / ComfyUI-RMBG", "ComfyUI Core"],
-    "placeholders": ["__PRODUCT_IMAGE__", "__WIDTH__", "__HEIGHT__"]
+    "name": "Social Scope: Neural RMBG-2.0 Product Cutout & Amazon White Hero (8GB VRAM)",
+    "nodes_required": ["ComfyUI-RMBG", "ComfyUI Core"],
+    "placeholders": ["__PRODUCT_IMAGE__"]
   },
   "1": {
     "class_type": "LoadImage",
@@ -14,30 +14,23 @@
     "class_type": "RMBG",
     "inputs": {
       "image": ["1", 0],
-      "model": "BiRefNet-general",
+      "model": "RMBG-2.0",
       "sensitivity": 1.0,
       "process_res": 1024,
       "mask_blur": 0,
       "mask_offset": 0,
-      "background": "Color",
+      "invert_output": false,
+      "refine_foreground": true,
+      "unload_model": true,
+      "background": "Alpha",
       "background_color": "#FFFFFF"
     }
   },
   "3": {
-    "class_type": "ImageScale",
-    "inputs": {
-      "image": ["2", 0],
-      "upscale_method": "lanczos",
-      "width": "__WIDTH__",
-      "height": "__HEIGHT__",
-      "crop": "center"
-    }
-  },
-  "4": {
     "class_type": "SaveImage",
     "inputs": {
-      "images": ["3", 0],
-      "filename_prefix": "socialscope_amazon_hero"
+      "images": ["2", 0],
+      "filename_prefix": "socialscope_rmbg_cutout"
     }
   }
 }

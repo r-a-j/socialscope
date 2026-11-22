@@ -1,29 +1,32 @@
 # Headless ComfyUI Worker Setup (Local RTX 3070 8 GB or Modal GPU)
 
-Social Scope **never** exposes ComfyUI's node UI to end users. Instead, `socialscope-api` dispatches pre-configured API workflow JSON templates from `socialscope-api/app/workflows/` directly to ComfyUI's REST API (`/upload/image`, `/prompt`, `/history`, `/view`).
+Social Scope **never** exposes ComfyUI's node UI to end users. Instead, `socialscope-api` automatically switches between local **Headless ComfyUI** (when running locally on your RTX 3070 at $0/render) and **Gemini Nano Banana 2** (`gemini-3.1-flash-image` on Vercel production), falling back gracefully to the deterministic Pillow processor if neither is active.
 
-## Option A: Local RTX 3070 (8 GB VRAM)
+## Hybrid Routing Behavior (`engine="auto"`)
 
-1. Install ComfyUI locally and add these custom nodes:
-   - `ComfyUI-RMBG` (BiRefNet-general cutout)
-   - `ComfyUI-GGUF` (quantized Flux loader for 8 GB VRAM)
-   - `ComfyUI-IC-Light-Native` (optional relighting)
-2. Place 8 GB-friendly weights into `ComfyUI/models/`:
-   - `unet/flux1-dev-Q4_K_S.gguf`
-   - `clip/t5xxl_fp8_e4m3fn.safetensors` and `clip/clip_l.safetensors`
-   - `vae/ae.safetensors`
-3. Start ComfyUI headlessly:
+- **Local Development (`STUDIO_AUTO_PRIORITY=auto`):** `Headless ComfyUI (127.0.0.1:8188) -> Gemini Cloud -> Local Studio Fallback`
+- **Vercel Production (`VERCEL=1`):** `Gemini Cloud (Nano Banana 2) -> Remote ComfyUI (if configured) -> Local Studio Fallback`
+
+## Option A: Local RTX 3070 (8 GB VRAM, $0/render)
+
+1. Custom node installed in `ComfyUI/custom_nodes/`:
+   - `ComfyUI-RMBG` (`RMBG-2.0` neural cutout with `unload_model=true` to keep full 8 GB VRAM free for generation)
+2. Single open-weights checkpoint in `ComfyUI/models/checkpoints/`:
+   - `RealVisXL_V5.0_Lightning_fp16.safetensors` (~6.94 GB, 8-step photorealism, ~6s per render on RTX 3070)
+3. Start ComfyUI headlessly from the Social Scope workspace root:
    ```bash
-   python main.py --listen 127.0.0.1 --port 8188 --disable-auto-launch --medvram
+   pnpm run dev:comfy
    ```
-4. Set `COMFYUI_BASE_URL=http://127.0.0.1:8188` in `.env`.
+   Or directly:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File comfy-worker/start_local_comfyui.ps1
+   ```
 
 ## Option B: Scale-to-Zero Serverless GPU (Modal)
 
-Uses Modal's monthly free developer credits and shuts down automatically when idle:
 ```bash
 pip install modal
 modal setup
 modal deploy comfy-worker/modal_comfy.py
 ```
-Copy the deployed HTTPS URL into `COMFYUI_BASE_URL`. When ComfyUI is offline, Social Scope automatically routes visual jobs to **Gemini Image (`gemini-2.5-flash-image`)** on Vercel with zero downtime.
+Set `COMFYUI_BASE_URL` to your deployed Modal HTTPS endpoint. When ComfyUI is offline, Social Scope automatically routes visual jobs to **Gemini Nano Banana 2 (`gemini-3.1-flash-image`)** on Vercel with zero downtime.

@@ -10,6 +10,7 @@
   "scripts": {
     "dev:api": "python socialscope-api/api/index.py",
     "dev:ui": "pnpm --filter socialscope run start",
+    "dev:comfy": "powershell -ExecutionPolicy Bypass -File comfy-worker/start_local_comfyui.ps1",
     "dev": "concurrently -n \"API,UI\" -c \"yellow,magenta\" \"pnpm run dev:api\" \"pnpm run dev:ui\" --kill-others",
     "build": "pnpm --filter socialscope run build",
     "lint": "pnpm --filter socialscope run lint",

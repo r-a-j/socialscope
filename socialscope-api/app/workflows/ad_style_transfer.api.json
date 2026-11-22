@@ -1,99 +1,109 @@
 {
   "_meta": {
-    "name": "Social Scope: Reference Ad-Style Transfer (8GB VRAM Flux GGUF + BiRefNet + Style Reference)",
-    "models_required": ["flux1-dev-Q4_K_S.gguf", "t5xxl_fp8_e4m3fn.safetensors", "clip_l.safetensors", "ae.safetensors", "BiRefNet-general"],
-    "placeholders": ["__PRODUCT_IMAGE__", "__STYLE_REFERENCE__", "__POSITIVE_PROMPT__", "__NEGATIVE_PROMPT__", "__SEED__", "__WIDTH__", "__HEIGHT__"]
+    "name": "Social Scope: Reference Ad-Style Transfer (8GB VRAM RealVisXL Lightning + Vision Art Direction)",
+    "nodes_required": ["ComfyUI Core"],
+    "models_required": ["RealVisXL_V5.0_Lightning_fp16.safetensors"],
+    "placeholders": ["__CHECKPOINT__", "__PRODUCT_IMAGE__", "__POSITIVE_PROMPT__", "__NEGATIVE_PROMPT__", "__SEED__"]
   },
   "1": {
-    "class_type": "LoadImage",
+    "class_type": "CheckpointLoaderSimple",
     "inputs": {
-      "image": "__PRODUCT_IMAGE__"
+      "ckpt_name": "__CHECKPOINT__"
     }
   },
   "2": {
     "class_type": "LoadImage",
     "inputs": {
-      "image": "__STYLE_REFERENCE__"
+      "image": "__PRODUCT_IMAGE__"
     }
   },
   "3": {
-    "class_type": "RMBG",
+    "class_type": "GrowMask",
     "inputs": {
-      "image": ["1", 0],
-      "model": "BiRefNet-general",
-      "sensitivity": 1.0,
-      "process_res": 1024,
-      "background": "Alpha"
+      "mask": ["2", 1],
+      "expand": 6,
+      "tapered_corners": true
     }
   },
   "4": {
-    "class_type": "UnetLoaderGGUF",
+    "class_type": "VAEEncode",
     "inputs": {
-      "unet_name": "flux1-dev-Q4_K_S.gguf"
+      "pixels": ["2", 0],
+      "vae": ["1", 2]
     }
   },
   "5": {
-    "class_type": "DualCLIPLoader",
+    "class_type": "SetLatentNoiseMask",
     "inputs": {
-      "clip_name1": "t5xxl_fp8_e4m3fn.safetensors",
-      "clip_name2": "clip_l.safetensors",
-      "type": "flux"
+      "samples": ["4", 0],
+      "mask": ["3", 0]
     }
   },
   "6": {
-    "class_type": "VAELoader",
+    "class_type": "CLIPTextEncode",
     "inputs": {
-      "vae_name": "ae.safetensors"
+      "clip": ["1", 1],
+      "text": "__POSITIVE_PROMPT__"
     }
   },
   "7": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "clip": ["5", 0],
-      "text": "__POSITIVE_PROMPT__"
+      "clip": ["1", 1],
+      "text": "__NEGATIVE_PROMPT__"
     }
   },
   "8": {
-    "class_type": "FluxGuidance",
+    "class_type": "KSampler",
     "inputs": {
-      "conditioning": ["7", 0],
-      "guidance": 3.5
+      "model": ["1", 0],
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "latent_image": ["5", 0],
+      "seed": "__SEED__",
+      "steps": 9,
+      "cfg": 2.2,
+      "sampler_name": "dpmpp_sde",
+      "scheduler": "karras",
+      "denoise": 1.0
     }
   },
   "9": {
-    "class_type": "EmptySD3LatentImage",
+    "class_type": "VAEDecode",
     "inputs": {
-      "width": "__WIDTH__",
-      "height": "__HEIGHT__",
-      "batch_size": 1
+      "samples": ["8", 0],
+      "vae": ["1", 2]
     }
   },
   "10": {
-    "class_type": "KSampler",
+    "class_type": "InvertMask",
     "inputs": {
-      "model": ["4", 0],
-      "positive": ["8", 0],
-      "negative": ["7", 0],
-      "latent_image": ["9", 0],
-      "seed": "__SEED__",
-      "steps": 22,
-      "cfg": 1.0,
-      "sampler_name": "euler",
-      "scheduler": "simple",
-      "denoise": 0.78
+      "mask": ["2", 1]
     }
   },
   "11": {
-    "class_type": "VAEDecode",
+    "class_type": "GrowMask",
     "inputs": {
-      "samples": ["10", 0],
-      "vae": ["6", 0]
+      "mask": ["10", 0],
+      "expand": -2,
+      "tapered_corners": true
     }
   },
   "12": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "destination": ["9", 0],
+      "source": ["2", 0],
+      "x": 0,
+      "y": 0,
+      "resize_source": false,
+      "mask": ["11", 0]
+    }
+  },
+  "13": {
     "class_type": "SaveImage",
     "inputs": {
-      "images": ["11", 0],
+      "images": ["12", 0],
       "filename_prefix": "socialscope_ad_style"
     }
   }

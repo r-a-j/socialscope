@@ -101,5 +101,24 @@ def test_comfyui_workflow_templates_strip_meta_and_inject_placeholders():
         assert "_meta" not in injected
         dumped = str(injected)
         assert "__PRODUCT_IMAGE__" not in dumped
+        assert "__CHECKPOINT__" not in dumped
         assert "__WIDTH__" not in dumped
         assert "prod_123.png" in dumped
+
+
+def test_hybrid_studio_auto_priority_switches_between_local_and_vercel(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    local_cfg = Settings(socialscope_env="development", comfyui_base_url="http://127.0.0.1:8188")
+    assert local_cfg.resolved_auto_priority == "comfyui_first"
+    assert local_cfg.should_probe_comfyui is True
+
+    monkeypatch.setenv("VERCEL", "1")
+    vercel_cfg = Settings(socialscope_env="production", comfyui_base_url="http://127.0.0.1:8188")
+    assert vercel_cfg.resolved_auto_priority == "gemini_first"
+    assert vercel_cfg.should_probe_comfyui is False
+
+    # Remote GPU tunnel (e.g. Modal) stays probeable even on Vercel
+    remote_cfg = Settings(socialscope_env="production", comfyui_base_url="https://raj--socialscope-comfy.modal.run")
+    assert remote_cfg.should_probe_comfyui is True

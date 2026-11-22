@@ -278,3 +278,45 @@ async def generate_studio_image_with_gemini(
     if last_exc is not None:
         raise last_exc
     raise RuntimeError("Gemini image model returned no image bytes.")
+
+
+async def distill_ad_style_prompt(
+    *,
+    style_reference_bytes: bytes,
+    style_mime: str,
+    brand_dna: BrandDNA,
+    settings: Settings,
+) -> str:
+    """Use free-tier Gemini Vision (3.5 Flash Lite) to extract lighting & surface mood from a reference ad."""
+    if not settings.has_gemini:
+        return ""
+
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    instruction = (
+        "Analyze ONLY the photography art direction of this reference advertisement: "
+        "lighting direction and warmth, pedestal or surface material, backdrop texture and color palette, "
+        "shadow softness, and camera mood. Do NOT mention the original product, brand name, or any text overlays. "
+        f"Harmonize subtly with {brand_dna.lighting_style}. "
+        "Return a single concise comma-separated photographic scene description under 45 words."
+    )
+    parts: list[Any] = [
+        instruction,
+        types.Part.from_bytes(data=style_reference_bytes, mime_type=style_mime or "image/jpeg"),
+    ]
+    for candidate_model in settings.text_model_chain:
+        try:
+            resp = client.models.generate_content(
+                model=candidate_model,
+                contents=parts,
+                config=types.GenerateContentConfig(temperature=0.3, max_output_tokens=100),
+            )
+            text = (resp.text or "").strip().replace("\n", " ")
+            if text:
+                return text[:320]
+        except Exception as exc:  # noqa: BLE001
+            _ = exc
+            continue
+    return ""

@@ -185,12 +185,31 @@
               </span>
             </div>
             <div class="engine-row">
-              <span>Headless ComfyUI Worker</span>
+              <span>Hybrid Auto-Router</span>
+              <span class="ss-pill ss-pill--accent">
+                {{
+                  h.engines.studio_auto_priority === 'gemini_first'
+                    ? 'Cloud First (Gemini -> GPU)'
+                    : 'Local First (GPU -> Gemini)'
+                }}
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>
+                Headless ComfyUI Worker
+                @if (h.engines.comfyui_checkpoint) {
+                  ({{ h.engines.comfyui_checkpoint }})
+                }
+              </span>
               <span
                 class="ss-pill"
                 [class.ss-pill--verified]="h.engines.comfyui_online"
               >
-                {{ h.engines.comfyui_online ? 'Online' : 'Standby (Offline)' }}
+                {{
+                  h.engines.comfyui_online
+                    ? (h.engines.comfyui_rmbg_ready ? 'Online · RTX GPU + RMBG' : 'Online · RTX GPU')
+                    : 'Standby (Offline)'
+                }}
               </span>
             </div>
             <div class="engine-row">

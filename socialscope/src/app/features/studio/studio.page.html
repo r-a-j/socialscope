@@ -25,9 +25,9 @@
         (ngModelChange)="engine.set($event)"
         aria-label="Visual Engine"
       >
-        <option value="auto">Auto (Gemini Cloud / Fallback)</option>
+        <option value="auto">Auto (Smart Hybrid: Local GPU -> Cloud)</option>
+        <option value="comfyui">Headless ComfyUI (Local GPU)</option>
         <option value="gemini">Gemini Nano Banana 2 (Cloud)</option>
-        <option value="comfyui">Headless ComfyUI Worker</option>
         <option value="local_fallback">Local Studio Fallback</option>
       </select>
     </div>

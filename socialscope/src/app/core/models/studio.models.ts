@@ -140,11 +140,15 @@ export interface HealthResponse {
   service: string;
   version: string;
   engines: {
+    studio_auto_priority?: 'comfyui_first' | 'gemini_first';
     gemini_configured: boolean;
     gemini_text_model: string;
     gemini_image_model: string;
     comfyui_online: boolean;
     comfyui_base_url: string | null;
+    comfyui_gpu?: string | null;
+    comfyui_checkpoint?: string | null;
+    comfyui_rmbg_ready?: boolean;
     instagram_graph_connected: boolean;
     demo_mode_enabled: boolean;
   };

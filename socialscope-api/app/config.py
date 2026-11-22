@@ -1,6 +1,8 @@
 """Strict environment configuration for Social Scope v2 FastAPI BFF."""
 
+import os
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,9 +32,13 @@ class Settings(BaseSettings):
         default="gemini-3.1-flash-lite-image,gemini-2.5-flash-image"
     )
 
+    # Hybrid Visual Studio Router (auto = ComfyUI-first locally, Gemini-first on Vercel/production)
+    studio_auto_priority: Literal["auto", "comfyui_first", "gemini_first"] = Field(default="auto")
+
     # Headless ComfyUI Worker
     comfyui_base_url: str = Field(default="http://127.0.0.1:8188")
-    comfyui_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    comfyui_checkpoint: str = Field(default="RealVisXL_V5.0_Lightning_fp16.safetensors")
+    comfyui_timeout_seconds: int = Field(default=180, ge=5, le=600)
 
     # Official Meta Instagram Graph API
     meta_app_secret: str = Field(default="")
@@ -65,6 +71,30 @@ class Settings(BaseSettings):
     def image_model_chain(self) -> list[str]:
         candidates = [self.gemini_image_model, *self.gemini_image_fallback_models.split(",")]
         return list(dict.fromkeys(m.strip() for m in candidates if m.strip()))
+
+    @property
+    def is_vercel(self) -> bool:
+        return bool(os.environ.get("VERCEL"))
+
+    @property
+    def comfyui_is_local(self) -> bool:
+        lower = self.comfyui_base_url.lower()
+        return "127.0.0.1" in lower or "localhost" in lower
+
+    @property
+    def should_probe_comfyui(self) -> bool:
+        """Skip probing unreachable localhost ComfyUI when deployed on Vercel serverless."""
+        if self.is_vercel and self.comfyui_is_local:
+            return False
+        return bool(self.comfyui_base_url.strip())
+
+    @property
+    def resolved_auto_priority(self) -> Literal["comfyui_first", "gemini_first"]:
+        if self.studio_auto_priority != "auto":
+            return self.studio_auto_priority
+        if self.is_vercel or (self.socialscope_env == "production" and self.comfyui_is_local):
+            return "gemini_first"
+        return "comfyui_first"
 
     @property
     def has_gemini(self) -> bool:

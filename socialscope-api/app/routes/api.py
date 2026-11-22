@@ -30,6 +30,7 @@ from app.services.demo_fixtures import DEMO_FIXTURES
 from app.services.gemini_service import (
     GeminiImageQuotaUnavailableError,
     build_heuristic_extraction,
+    distill_ad_style_prompt,
     extract_product_with_gemini,
     generate_studio_image_with_gemini,
 )
@@ -62,18 +63,29 @@ class ValidateMarketplacesResponse(BaseModel):
 
 @router.get("/health")
 async def health(settings: SettingsDep) -> dict[str, Any]:
-    comfy = ComfyUIHeadlessClient(settings.comfyui_base_url, timeout_seconds=3)
-    comfy_online = await comfy.is_available()
+    caps: dict[str, Any] = {"online": False, "gpu_name": None, "active_checkpoint": None, "has_rmbg": False}
+    if settings.should_probe_comfyui:
+        comfy = ComfyUIHeadlessClient(
+            settings.comfyui_base_url,
+            timeout_seconds=3,
+            preferred_checkpoint=settings.comfyui_checkpoint,
+        )
+        caps = await comfy.get_capabilities()
+    comfy_online = bool(caps.get("online"))
     return {
         "status": "ok",
         "service": "socialscope-api",
         "version": "2.0.0",
         "engines": {
+            "studio_auto_priority": settings.resolved_auto_priority,
             "gemini_configured": settings.has_gemini,
             "gemini_text_model": settings.gemini_text_model,
             "gemini_image_model": settings.gemini_image_model,
             "comfyui_online": comfy_online,
             "comfyui_base_url": settings.comfyui_base_url if comfy_online else None,
+            "comfyui_gpu": caps.get("gpu_name") if comfy_online else None,
+            "comfyui_checkpoint": caps.get("active_checkpoint") if comfy_online else None,
+            "comfyui_rmbg_ready": bool(caps.get("has_rmbg")) if comfy_online else False,
             "instagram_graph_connected": settings.has_instagram,
             "demo_mode_enabled": settings.allow_demo_mode,
         },
@@ -247,61 +259,107 @@ async def generate_studio_asset(
     workflow_template: str | None = None
     rendered_bytes: bytes | None = None
 
-    # 1. Headless ComfyUI path (when explicitly chosen or available in auto mode for local GPU)
-    if req.engine == "comfyui":
-        comfy = ComfyUIHeadlessClient(settings.comfyui_base_url, settings.comfyui_timeout_seconds)
-        if await comfy.is_available():
-            prompt = (
-                f"Commercial product photography of {req.product_title}, {req.brand_dna.lighting_style}, "
-                f"high-craft editorial studio lighting, sharp product fidelity, {req.custom_prompt}"
-            ).strip()
-            rendered_bytes, workflow_template = await comfy.run_workflow(
-                mode=req.mode,
-                product_bytes=product_bytes,
-                product_mime=product_mime,
-                positive_prompt=prompt,
-                style_bytes=style_bytes,
-                style_mime=style_mime,
-                aspect_ratio=req.aspect_ratio,
-            )
-            engine_used = "comfyui"
-            notes.append(f"Rendered via headless ComfyUI template '{workflow_template}'.")
-        else:
-            notes.append("Headless ComfyUI worker is offline; falling back gracefully.")
+    # Build ordered hybrid fallback chain (local dev = ComfyUI-first -> Gemini -> Pillow; Vercel = Gemini-first -> remote ComfyUI -> Pillow)
+    if req.engine == "local_fallback":
+        engine_order = ["local_fallback"]
+    elif req.engine == "comfyui":
+        engine_order = ["comfyui", "local_fallback"]
+    elif req.engine == "gemini":
+        engine_order = ["gemini", "local_fallback"]
+    elif settings.resolved_auto_priority == "comfyui_first":
+        engine_order = ["comfyui", "gemini", "local_fallback"]
+    else:
+        engine_order = ["gemini", "comfyui", "local_fallback"]
 
-    # 2. Gemini Nano Banana 2 serverless cloud image engine (requires Tier 1 billing)
-    if rendered_bytes is None and req.engine in {"auto", "gemini"} and settings.has_gemini:
-        try:
-            rendered_bytes, img_model_used = await generate_studio_image_with_gemini(
+    for candidate in engine_order:
+        if rendered_bytes is not None:
+            break
+
+        if candidate == "comfyui":
+            if not settings.should_probe_comfyui:
+                continue
+            comfy = ComfyUIHeadlessClient(
+                settings.comfyui_base_url,
+                timeout_seconds=settings.comfyui_timeout_seconds,
+                preferred_checkpoint=settings.comfyui_checkpoint,
+            )
+            if not await comfy.is_available():
+                if req.engine == "comfyui":
+                    notes.append("Headless ComfyUI worker is offline on 127.0.0.1:8188; falling back gracefully.")
+                else:
+                    notes.append("Local ComfyUI worker offline; auto-switching to cloud studio engine.")
+                continue
+
+            try:
+                style_cue = ""
+                if req.mode == "ad_style_transfer" and style_bytes is not None:
+                    style_cue = await distill_ad_style_prompt(
+                        style_reference_bytes=style_bytes,
+                        style_mime=style_mime or "image/jpeg",
+                        brand_dna=req.brand_dna,
+                        settings=settings,
+                    )
+                    if style_cue:
+                        notes.append("Distilled reference ad art direction via Gemini Vision.")
+
+                prompt_parts = [
+                    f"Ultra-photorealistic commercial product photography of {req.product_title}",
+                    req.custom_prompt.strip(),
+                    style_cue,
+                    req.brand_dna.lighting_style,
+                    "realistic grounded contact shadow beneath product, tactile architectural studio surface, crisp medium-format editorial depth of field, zero text or watermarks",
+                ]
+                prompt = ", ".join(p for p in prompt_parts if p)
+
+                rendered_bytes, workflow_template = await comfy.run_workflow(
+                    mode=req.mode,
+                    product_bytes=product_bytes,
+                    product_mime=product_mime,
+                    positive_prompt=prompt,
+                    style_bytes=style_bytes,
+                    style_mime=style_mime,
+                    aspect_ratio=req.aspect_ratio,
+                )
+                engine_used = "comfyui"
+                notes.append(f"Rendered locally on GPU via headless ComfyUI ('{workflow_template}').")
+            except Exception as exc:  # noqa: BLE001
+                notes.append(f"ComfyUI render fallback ({type(exc).__name__}: {str(exc)[:140]}).")
+
+        elif candidate == "gemini":
+            if not settings.has_gemini:
+                if req.engine == "gemini":
+                    notes.append("GEMINI_API_KEY is not configured; falling back to local studio processor.")
+                continue
+            try:
+                rendered_bytes, img_model_used = await generate_studio_image_with_gemini(
+                    product_bytes=product_bytes,
+                    style_reference_bytes=style_bytes,
+                    mode=req.mode,
+                    product_title=req.product_title,
+                    custom_prompt=req.custom_prompt,
+                    aspect_ratio=req.aspect_ratio,
+                    brand_dna=req.brand_dna,
+                    settings=settings,
+                )
+                engine_used = "gemini"
+                notes.append(f"Rendered serverlessly with {img_model_used}.")
+            except GeminiImageQuotaUnavailableError as exc:
+                notes.append(
+                    f"{exc} Start local RTX 3070 ComfyUI (`pnpm run dev:comfy`) or enable Tier 1 billing for cloud renders."
+                )
+            except Exception as exc:  # noqa: BLE001
+                notes.append(f"Gemini image generation fallback ({type(exc).__name__}); using local studio processor.")
+
+        elif candidate == "local_fallback":
+            rendered_bytes, fallback_notes = render_local_studio_fallback(
                 product_bytes=product_bytes,
-                style_reference_bytes=style_bytes,
                 mode=req.mode,
-                product_title=req.product_title,
-                custom_prompt=req.custom_prompt,
                 aspect_ratio=req.aspect_ratio,
                 brand_dna=req.brand_dna,
-                settings=settings,
+                style_reference_bytes=style_bytes,
             )
-            engine_used = "gemini"
-            notes.append(f"Rendered serverlessly with {img_model_used}.")
-        except GeminiImageQuotaUnavailableError as exc:
-            notes.append(
-                f"{exc} Connect local RTX 3070 ComfyUI worker or enable Google AI Pro Tier 1 billing for cloud renders; using local studio processor."
-            )
-        except Exception as exc:  # noqa: BLE001
-            notes.append(f"Gemini image generation fallback ({type(exc).__name__}); using local studio processor.")
-
-    # 3. Deterministic local Pillow fallback (never crashes offline or in sandbox)
-    if rendered_bytes is None:
-        rendered_bytes, fallback_notes = render_local_studio_fallback(
-            product_bytes=product_bytes,
-            mode=req.mode,
-            aspect_ratio=req.aspect_ratio,
-            brand_dna=req.brand_dna,
-            style_reference_bytes=style_bytes,
-        )
-        engine_used = "local_fallback"
-        notes.extend(fallback_notes)
+            engine_used = "local_fallback"
+            notes.extend(fallback_notes)
 
     compliance = analyze_image_compliance(rendered_bytes)
     out_b64 = base64.b64encode(rendered_bytes).decode("ascii")
