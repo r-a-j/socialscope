@@ -13,11 +13,9 @@ import { RxDBMigrationSchemaPlugin } from 'rxdb/plugins/migration-schema';
 import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie';
 import { RxDBUpdatePlugin } from 'rxdb/plugins/update';
 import { DEFAULT_BRAND_DNA } from '../models/studio.models';
-import {
-  DraftListingDocType,
-  draftListingSchema,
-} from './schemas/draft-listing.schema';
+import { ProductDocType, productSchema } from './schemas/product.schema';
 import { SettingsDocType, settingsSchema } from './schemas/settings.schema';
+import { StudioAssetDocType, studioAssetSchema } from './schemas/studio-asset.schema';
 
 addRxPlugin(RxDBLeaderElectionPlugin);
 addRxPlugin(RxDBUpdatePlugin);
@@ -25,7 +23,8 @@ addRxPlugin(RxDBMigrationSchemaPlugin);
 
 export interface SocialScopeCollections {
   settings: RxCollection<SettingsDocType>;
-  drafts: RxCollection<DraftListingDocType>;
+  products: RxCollection<ProductDocType>;
+  studio_assets: RxCollection<StudioAssetDocType>;
 }
 
 export type SocialScopeDatabase = RxDatabase<SocialScopeCollections>;
@@ -55,7 +54,7 @@ export class DatabaseService {
         storage = wrappedValidateAjvStorage({ storage: baseStorage }) as RxStorage<unknown, unknown>;
       }
 
-      // Pure-JS SHA-256 fallback for Capacitor Wi-Fi Live Reload where WebCrypto is unavailable
+      // Pure-JS SHA-256 fallback for Wi-Fi Live Reload where WebCrypto is unavailable
       let hashFunction: HashFunction | undefined;
       if (typeof globalThis.crypto === 'undefined' || typeof globalThis.crypto.subtle === 'undefined') {
         hashFunction = async (input: string | ArrayBuffer | Blob): Promise<string> => {
@@ -71,7 +70,7 @@ export class DatabaseService {
       }
 
       const db = await createRxDatabase<SocialScopeCollections>({
-        name: 'socialscopedb_v2',
+        name: 'socialscopedb_v3',
         storage,
         multiInstance: true,
         ...(hashFunction ? { hashFunction } : {}),
@@ -79,7 +78,8 @@ export class DatabaseService {
 
       await db.addCollections({
         settings: { schema: settingsSchema },
-        drafts: { schema: draftListingSchema },
+        products: { schema: productSchema },
+        studio_assets: { schema: studioAssetSchema },
       });
 
       const existing = await db.settings.findOne('brand_preferences').exec();
@@ -87,6 +87,8 @@ export class DatabaseService {
         await db.settings.insert({
           id: 'brand_preferences',
           theme: 'dark',
+          studio_engine: 'auto',
+          auto_qa: true,
           ...DEFAULT_BRAND_DNA,
           updated_at: Date.now(),
         });

@@ -1,12 +1,10 @@
 <section class="wb">
   <header class="wb__top">
     <div>
-      <span class="ss-eyebrow">Human-in-the-Loop Catalog Workbench</span>
-      <h1 class="wb__title">Multi-Marketplace Schema Review</h1>
+      <h1 class="wb__title">Marketplace Listings</h1>
     </div>
 
-    <!-- 4-Marketplace Live Switcher -->
-    <div class="mp-tabs" role="tablist" aria-label="Select target marketplace">
+    <div class="mp-tabs" role="tablist" aria-label="Select marketplace">
       @for (mp of marketplaces; track mp.id) {
         <button
           type="button"
@@ -35,12 +33,11 @@
       <aside class="wb__sidebar">
         <div class="ss-card summary-card">
           @if (workspace.activeHeroImage(); as imgSrc) {
-            <img [src]="imgSrc" alt="Listing product hero" class="summary-card__img" />
+            <img [src]="imgSrc" alt="Product main photo" class="summary-card__img" />
           }
 
           <div class="readiness-row">
             <div>
-              <span class="ss-eyebrow">{{ val.schema_version }}</span>
               <h2 class="summary-card__mp">{{ val.display_name }}</h2>
             </div>
             <div class="score-badge" [class.score-badge--pass]="val.missing_required_count === 0">
@@ -54,58 +51,57 @@
           </div>
 
           <div class="count-pills">
-            <span class="ss-pill ss-pill--verified">{{ val.verified_count }} Verified</span>
+            <span class="ss-pill ss-pill--verified">{{ val.verified_count }} Complete</span>
             <span class="ss-pill ss-pill--review">{{ val.needs_review_count }} Review</span>
             <span class="ss-pill ss-pill--missing">{{ val.missing_required_count }} Missing</span>
           </div>
 
           <div class="export-stack">
             <button type="button" class="ss-btn ss-btn--primary" (click)="downloadCsv()">
-              Export {{ val.display_name }} CSV
+              Download {{ val.display_name }} CSV
             </button>
             <button type="button" class="ss-btn" (click)="exportAllMarketplacesBundle()">
-              Export All 4 Channels Bundle
+              Export All 4 Channels
             </button>
             <button type="button" class="ss-btn ss-btn--sm" (click)="copyApiJson()">
-              Copy Official API JSON
+              Copy Listing Data
             </button>
             <button
               type="button"
               class="ss-btn ss-btn--sm"
               (click)="showPayload.set(!showPayload())"
             >
-              {{ showPayload() ? 'Hide API Payload Preview' : 'Inspect API Payload & CSV' }}
+              {{ showPayload() ? 'Hide Raw Export Data' : 'View Raw Export Data' }}
             </button>
           </div>
         </div>
 
         <div class="ss-card rules-card">
-          <span class="ss-eyebrow">{{ val.display_name }} Image Standards</span>
+          <span class="ss-eyebrow">{{ val.display_name }} Photo Checklist</span>
           <ul class="rules-list">
             @for (rule of val.image_requirements; track rule) {
               <li>{{ rule }}</li>
             }
           </ul>
-          <a routerLink="/studio" class="ss-btn ss-btn--sm">Open Visual Ad Studio -></a>
+          <a routerLink="/studio" class="ss-btn ss-btn--sm"><- Back to Studio</a>
         </div>
       </aside>
 
-      <!-- Right: Confidence-Scored HITL Field Resolver -->
+      <!-- Right: Product Details Form -->
       <div class="wb__main">
         <div class="ss-card fields-card">
           <div class="fields-head">
             <div>
-              <span class="ss-eyebrow">Resolve Only the Gaps</span>
               <h2 class="fields-title">
-                {{ val.required_filled }} / {{ val.required_total }} Required Fields Populated
+                Product Details ({{ val.required_filled }}/{{ val.required_total }} required)
               </h2>
             </div>
 
             <div class="fields-tools">
               @if (saving()) {
-                <span class="ss-pill ss-pill--accent">Re-scoring 4 channels...</span>
+                <span class="ss-pill ss-pill--accent">Saving...</span>
               }
-              <div class="filter-pills" role="group" aria-label="Filter listing fields">
+              <div class="filter-pills" role="group" aria-label="Filter fields">
                 <button
                   type="button"
                   class="filter-btn"
@@ -120,7 +116,7 @@
                   [class.is-active]="fieldFilter() === 'gaps'"
                   (click)="fieldFilter.set('gaps')"
                 >
-                  Gaps Only ({{ val.missing_required_count + val.needs_review_count }})
+                  Needs Attention ({{ val.missing_required_count + val.needs_review_count }})
                 </button>
               </div>
               @if (fillableGapCount() > 0) {
@@ -130,7 +126,7 @@
                   [disabled]="saving()"
                   (click)="applyAllSuggestions()"
                 >
-                  Auto-Fill {{ fillableGapCount() }} Suggested
+                  Fill {{ fillableGapCount() }} Suggested
                 </button>
               }
             </div>
@@ -155,11 +151,11 @@
                       [class.ss-pill--missing]="field.status === 'missing_required'"
                     >
                       @if (field.status === 'verified') {
-                        Verified · {{ (field.confidence * 100).toFixed(0) }}%
+                        Complete
                       } @else if (field.status === 'needs_review') {
-                        Needs Review
+                        Review
                       } @else {
-                        Missing Required
+                        Required
                       }
                     </span>
                   </div>
@@ -180,13 +176,13 @@
                     class="ss-input"
                     [ngModel]="getDisplayValue(field)"
                     (change)="applyFieldEdit(field.key, $any($event.target).value)"
-                    [placeholder]="'Enter ' + field.label + ' or pick an AI suggestion below...'"
+                    [placeholder]="'Enter ' + field.label.toLowerCase() + '...'"
                   />
                 }
 
                 @if (field.suggestions.length) {
                   <div class="suggestions">
-                    <span class="suggestions__label">AI Suggestions:</span>
+                    <span class="suggestions__label">Suggested:</span>
                     @for (sug of field.suggestions; track sug.value) {
                       <button
                         type="button"
@@ -202,8 +198,8 @@
               </div>
             } @empty {
               <div class="all-clear">
-                <span class="ss-pill ss-pill--verified">All Gaps Resolved</span>
-                <p>Every required and review attribute for {{ val.display_name }} is verified and ready to export.</p>
+                <span class="ss-pill ss-pill--verified">All Details Complete</span>
+                <p>Your {{ val.display_name }} listing has every required detail filled and is ready to export.</p>
               </div>
             }
           </div>
@@ -211,9 +207,9 @@
 
         @if (showPayload()) {
           <div class="ss-card payload-card">
-            <span class="ss-eyebrow">{{ val.display_name }} Official API Payload</span>
+            <span class="ss-eyebrow">{{ val.display_name }} JSON Export</span>
             <pre class="code-box">{{ formattedPayload() }}</pre>
-            <span class="ss-eyebrow">Seller Flat-File CSV Row</span>
+            <span class="ss-eyebrow">CSV Row Preview</span>
             <pre class="code-box code-box--sm">{{ val.csv_preview }}</pre>
           </div>
         }
@@ -221,12 +217,12 @@
     </div>
   } @else {
     <div class="ss-card empty-wb">
-      <h2 class="empty-wb__title">Start with an Instagram post or product photo</h2>
+      <h2 class="empty-wb__title">No product selected</h2>
       <p class="empty-wb__sub">
-        Pick one of the built-in boutique demo posts or upload your own product image in Intake to
-        see live multi-marketplace validation across Amazon, Shopify, eBay, and Etsy.
+        Add a product or open one from your Products library to review and export its marketplace
+        listings.
       </p>
-      <a routerLink="/intake" class="ss-btn ss-btn--primary">Open Intake</a>
+      <a routerLink="/products" class="ss-btn ss-btn--primary">Go to Products</a>
     </div>
   }
 </section>

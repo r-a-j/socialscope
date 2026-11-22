@@ -1,19 +1,18 @@
 <section class="brand">
   <header class="brand__header">
     <div>
-      <span class="ss-eyebrow">Official Brand Book · RxDB 17 + NgRx SignalStore</span>
-      <h1 class="brand__title">Brand DNA &amp; Engine Diagnostics</h1>
+      <h1 class="brand__title">Brand &amp; Settings</h1>
       <p class="brand__sub">
-        Configure your palette, typography, lighting direction, and EU GPSR defaults once so every
-        listing and visual ad creative across Amazon, Shopify, eBay, and Etsy stays unmistakably yours.
+        Set your brand name, colors, default currency, and photography style once so every product
+        photo and marketplace listing stays consistent.
       </p>
     </div>
     <div class="brand__actions">
       <button type="button" class="ss-btn ss-btn--sm" (click)="resetOfficialBrandBook()">
-        Restore Brand Book Defaults
+        Reset Defaults
       </button>
       <button type="button" class="ss-btn ss-btn--primary" (click)="saveDna()">
-        Save Brand DNA
+        Save Changes
       </button>
     </div>
   </header>
@@ -23,10 +22,10 @@
   }
 
   @let dna = brand.dna();
-  <div class="brand__grid">
-    <!-- Left: Brand Identity & Swatches -->
+  <div class="brand__stack">
     <div class="ss-card brand-card">
-      <span class="ss-eyebrow">01 · Identity &amp; Palette</span>
+      <h2 class="brand-card__title">Store Identity</h2>
+
       <div class="form-grid">
         <div class="field">
           <label for="bName">Brand Name</label>
@@ -62,20 +61,20 @@
           </select>
         </div>
         <div class="field">
-          <label for="bGpsr">EU GPSR Responsible Contact</label>
+          <label for="bGpsr">EU Seller Contact (GPSR)</label>
           <input
             id="bGpsr"
             type="text"
             class="ss-input"
             [ngModel]="dna.gpsr_responsible_party"
             (ngModelChange)="updateField('gpsr_responsible_party', $event)"
-            placeholder="Studio GmbH, Dortmund, compliance@domain.com"
+            placeholder="Company Name, City, contact@domain.com"
           />
         </div>
       </div>
 
       <div class="field">
-        <label for="bLight">Studio Lighting Direction (passed to Gemini &amp; ComfyUI)</label>
+        <label for="bLight">Default Photography Lighting Style</label>
         <textarea
           id="bLight"
           class="ss-textarea"
@@ -83,100 +82,109 @@
           (ngModelChange)="updateField('lighting_style', $event)"
         ></textarea>
       </div>
+    </div>
+
+    <div class="ss-card brand-card">
+      <h2 class="brand-card__title">Brand Colors</h2>
+      <p class="diag-desc">Click any color swatch to customize your ad creative palette.</p>
 
       <div class="palette-strip">
-        <label class="swatch-tile swatch-tile--editable" title="Click to edit Obsidian canvas swatch">
+        <label class="swatch-tile swatch-tile--editable" title="Edit dark background color">
           <span class="swatch-tile__box" [style.background]="dna.canvas_color">
             <input
               type="color"
               class="swatch-tile__input"
               [ngModel]="dna.canvas_color"
               (ngModelChange)="updateField('canvas_color', $event)"
-              aria-label="Obsidian Canvas Color"
+              aria-label="Dark Canvas Color"
             />
           </span>
           <span class="font-mono">{{ dna.canvas_color }}</span>
-          <span class="swatch-tile__name">Obsidian · Edit</span>
+          <span class="swatch-tile__name">Dark Canvas</span>
         </label>
-        <div class="swatch-tile">
-          <span class="swatch-tile__box" style="background: #1B1917"></span>
-          <span class="font-mono">#1B1917</span>
-          <span class="swatch-tile__name">Warm Basalt</span>
-        </div>
-        <label class="swatch-tile swatch-tile--editable" title="Click to edit Gallery Paper light swatch">
+
+        <label class="swatch-tile swatch-tile--editable" title="Edit light text color">
           <span class="swatch-tile__box" [style.background]="dna.light_color">
             <input
               type="color"
               class="swatch-tile__input"
               [ngModel]="dna.light_color"
               (ngModelChange)="updateField('light_color', $event)"
-              aria-label="Gallery Paper Light Color"
+              aria-label="Light Ink Color"
             />
           </span>
           <span class="font-mono">{{ dna.light_color }}</span>
-          <span class="swatch-tile__name">Gallery Paper · Edit</span>
+          <span class="swatch-tile__name">Light Text</span>
         </label>
-        <label class="swatch-tile swatch-tile--editable" title="Click to edit primary accent color">
+
+        <label class="swatch-tile swatch-tile--editable" title="Edit primary accent color">
           <span class="swatch-tile__box" [style.background]="dna.primary_color">
             <input
               type="color"
               class="swatch-tile__input"
               [ngModel]="dna.primary_color"
               (ngModelChange)="updateField('primary_color', $event)"
-              aria-label="Primary Brand Accent Color"
+              aria-label="Primary Accent Color"
             />
           </span>
           <span class="font-mono">{{ dna.primary_color }}</span>
-          <span class="swatch-tile__name">Primary · Edit</span>
+          <span class="swatch-tile__name">Primary Accent</span>
         </label>
-        <label class="swatch-tile swatch-tile--editable" title="Click to edit secondary accent color">
+
+        <label class="swatch-tile swatch-tile--editable" title="Edit secondary accent color">
           <span class="swatch-tile__box" [style.background]="dna.secondary_color">
             <input
               type="color"
               class="swatch-tile__input"
               [ngModel]="dna.secondary_color"
               (ngModelChange)="updateField('secondary_color', $event)"
-              aria-label="Secondary Brand Accent Color"
+              aria-label="Secondary Accent Color"
             />
           </span>
           <span class="font-mono">{{ dna.secondary_color }}</span>
-          <span class="swatch-tile__name">Secondary · Edit</span>
+          <span class="swatch-tile__name">Secondary Accent</span>
         </label>
       </div>
     </div>
 
-    <!-- Right: On-Device ONNX Safety & Backend Engine Status -->
-    <div class="diag-col">
-      <div class="ss-card brand-card">
-        <div class="diag-head">
-          <span class="ss-eyebrow">02 · On-Device ONNX Safety Shield</span>
-          <span class="ss-pill ss-pill--verified">
-            {{ safety.modelReady() ? 'Loaded in Worker' : 'Lazy Init' }}
-          </span>
-        </div>
-        <p class="diag-desc">
-          Runs <code>mobilenet-v2-nsfwjs</code> (<code>nsfwjs.onnx</code>, 10.3 MB) via
-          <code>onnxruntime-web</code> WASM-SIMD in an isolated Web Worker with reusable 224x224
-          buffers so unsafe uploads are blocked before touching cloud APIs.
-        </p>
-        <div class="diag-stats">
-          <div>
-            <span class="diag-stats__k">Local Scans</span>
-            <strong class="font-mono">{{ safety.scanCount() }}</strong>
-          </div>
-          <div>
-            <span class="diag-stats__k">Last Latency</span>
-            <strong class="font-mono">{{ safety.lastScan()?.durationMs ?? 0 }} ms</strong>
-          </div>
-        </div>
-        <button type="button" class="ss-btn ss-btn--sm" (click)="safety.releaseMemory()">
-          Release ONNX Session RAM
-        </button>
-      </div>
+    <!-- Collapsible Advanced Studio & Connection Settings (Hidden from Everyday Sellers by Default) -->
+    <details class="ss-card advanced-drawer">
+      <summary class="advanced-drawer__summary">
+        <span>Advanced Studio Settings &amp; System Status</span>
+        <span class="advanced-drawer__hint">Optional</span>
+      </summary>
 
-      <div class="ss-card brand-card">
-        <div class="diag-head">
-          <span class="ss-eyebrow">03 · FastAPI BFF &amp; Visual Backends</span>
+      <div class="advanced-drawer__body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="advEngine">Rendering Mode</label>
+            <select
+              id="advEngine"
+              class="ss-select"
+              [ngModel]="brand.studioEngine()"
+              (ngModelChange)="onEngineChange($event)"
+            >
+              <option value="auto">Automatic (Recommended)</option>
+              <option value="comfyui">Local Studio GPU</option>
+              <option value="gemini">Cloud Studio</option>
+              <option value="local_fallback">Basic White Framing</option>
+            </select>
+          </div>
+
+          <div class="field field--checkbox">
+            <label class="checkbox-label">
+              <input
+                type="checkbox"
+                [checked]="brand.autoQa()"
+                (change)="onAutoQaToggle($any($event.target).checked)"
+              />
+              <span>Automatically inspect and refine finished studio photos</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="status-header">
+          <span class="ss-eyebrow">Connected Services</span>
           <button type="button" class="ss-btn ss-btn--sm" (click)="refreshHealth()">
             Refresh
           </button>
@@ -185,83 +193,45 @@
         @if (workspace.health(); as h) {
           <div class="engine-list">
             <div class="engine-row">
-              <span>RxDB 17 (Dexie IndexedDB)</span>
+              <span>Product Library Storage</span>
               <span class="ss-pill ss-pill--verified">
-                {{
-                  brand.rxdbReady()
-                    ? 'Mounted (' +
-                      workspace.savedDrafts().length +
-                      (workspace.savedDrafts().length === 1 ? ' draft)' : ' drafts)')
-                    : 'Initializing'
-                }}
+                {{ workspace.savedProducts().length }}
+                {{ workspace.savedProducts().length === 1 ? 'Product' : 'Products' }} Saved
               </span>
             </div>
             <div class="engine-row">
-              <span>Gemini Vision Extractor ({{ h.engines.gemini_text_model }})</span>
-              <span
-                class="ss-pill"
-                [class.ss-pill--verified]="h.engines.gemini_configured"
-                [class.ss-pill--review]="!h.engines.gemini_configured"
-              >
-                {{ h.engines.gemini_configured ? 'Connected' : 'Set GEMINI_API_KEY' }}
-              </span>
-            </div>
-            <div class="engine-row">
-              <span>Gemini Studio Image ({{ h.engines.gemini_image_model }})</span>
-              <span
-                class="ss-pill"
-                [class.ss-pill--verified]="h.engines.gemini_configured"
-                [class.ss-pill--review]="!h.engines.gemini_configured"
-              >
-                {{ h.engines.gemini_configured ? 'Key Ready (Tier 1)' : 'Set GEMINI_API_KEY' }}
-              </span>
-            </div>
-            <div class="engine-row">
-              <span>Hybrid Auto-Router</span>
-              <span class="ss-pill ss-pill--accent">
-                {{
-                  h.engines.studio_auto_priority === 'gemini_first'
-                    ? 'Cloud First (Gemini -> GPU)'
-                    : 'Local First (GPU -> Gemini)'
-                }}
-              </span>
-            </div>
-            <div class="engine-row">
-              <span>
-                Headless ComfyUI Worker
-                @if (h.engines.comfyui_checkpoint) {
-                  ({{ h.engines.comfyui_checkpoint }})
-                }
-              </span>
+              <span>Local Studio GPU</span>
               <span
                 class="ss-pill"
                 [class.ss-pill--verified]="h.engines.comfyui_online"
               >
-                {{
-                  h.engines.comfyui_online
-                    ? (h.engines.comfyui_kontext_ready
-                        ? 'Online · FLUX.1 Kontext GPU'
-                        : h.engines.comfyui_rmbg_ready
-                          ? 'Online · RTX GPU + RMBG'
-                          : 'Online · RTX GPU')
-                    : 'Standby (Offline)'
-                }}
+                {{ h.engines.comfyui_online ? 'Connected' : 'Offline' }}
               </span>
             </div>
             <div class="engine-row">
-              <span>Meta Instagram Graph API</span>
+              <span>Cloud Studio &amp; Listing Assistant</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.gemini_configured"
+                [class.ss-pill--review]="!h.engines.gemini_configured"
+              >
+                {{ h.engines.gemini_configured ? 'Connected' : 'Not Configured' }}
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>Instagram Business</span>
               <span
                 class="ss-pill"
                 [class.ss-pill--verified]="h.engines.instagram_graph_connected"
               >
-                {{ h.engines.instagram_graph_connected ? 'Live' : 'Sandbox Demo Mode' }}
+                {{ h.engines.instagram_graph_connected ? 'Connected' : 'Sample Feed' }}
               </span>
             </div>
           </div>
         } @else {
-          <p class="diag-desc">FastAPI BFF not reachable yet. Start <code>pnpm run dev:api</code>.</p>
+          <p class="diag-desc">Studio backend is currently unreachable.</p>
         }
       </div>
-    </div>
+    </details>
   </div>
 </section>

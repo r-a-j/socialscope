@@ -3,6 +3,8 @@ import { RxJsonSchema } from 'rxdb';
 export interface SettingsDocType {
   id: string;
   theme: 'dark' | 'light';
+  studio_engine: 'auto' | 'gemini' | 'comfyui' | 'local_fallback';
+  auto_qa: boolean;
   brand_name: string;
   tagline: string;
   primary_color: string;
@@ -25,6 +27,8 @@ export const settingsSchema: RxJsonSchema<SettingsDocType> = {
   properties: {
     id: { type: 'string', maxLength: 64 },
     theme: { type: 'string', enum: ['dark', 'light'] },
+    studio_engine: { type: 'string', enum: ['auto', 'gemini', 'comfyui', 'local_fallback'] },
+    auto_qa: { type: 'boolean' },
     brand_name: { type: 'string' },
     tagline: { type: 'string' },
     primary_color: { type: 'string' },
@@ -42,6 +46,8 @@ export const settingsSchema: RxJsonSchema<SettingsDocType> = {
   required: [
     'id',
     'theme',
+    'studio_engine',
+    'auto_qa',
     'brand_name',
     'tagline',
     'primary_color',

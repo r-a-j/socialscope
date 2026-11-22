@@ -3,19 +3,22 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { StudioAssetDocType } from '../../core/database/schemas/studio-asset.schema';
 import {
   CreativeOverlayState,
   OverlayLayoutMode,
   ScenePreset,
-  StudioEnginePreference,
   StudioQualityMode,
   StudioWorkflowMode,
 } from '../../core/models/studio.models';
+import { ImageNormalizerService } from '../../core/services/image-normalizer.service';
+import { ImageSafetyService } from '../../core/services/image-safety.service';
 import { BrandStore } from '../../core/store/brand.store';
 import { WorkspaceStore } from '../../core/store/workspace.store';
 
@@ -30,12 +33,12 @@ import { WorkspaceStore } from '../../core/store/workspace.store';
 export class StudioPage {
   readonly brand = inject(BrandStore);
   readonly workspace = inject(WorkspaceStore);
+  private readonly normalizer = inject(ImageNormalizerService);
+  private readonly safety = inject(ImageSafetyService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly mode = signal<StudioWorkflowMode>('amazon_white_hero');
-  readonly engine = signal<StudioEnginePreference>('auto');
+  readonly mode = signal<StudioWorkflowMode>('lifestyle_studio');
   readonly quality = signal<StudioQualityMode>('pristine');
-  readonly autoQcRetry = signal(true);
   readonly aspectRatio = signal<'1:1' | '4:5' | '9:16'>('1:1');
   readonly customPrompt = signal('');
   readonly generating = signal(false);
@@ -44,21 +47,27 @@ export class StudioPage {
   readonly errorText = signal<string | null>(null);
   readonly exportStatus = signal<string>('');
   private elapsedTimer: ReturnType<typeof setInterval> | null = null;
+  private lastProductId: string | null = null;
 
   readonly layoutModes: { id: OverlayLayoutMode; label: string }[] = [
     { id: 'card', label: 'Split Card' },
     { id: 'clean', label: 'Clean Photo' },
     { id: 'top', label: 'Top Band' },
-    { id: 'bottom', label: 'Bottom Scrim' },
+    { id: 'bottom', label: 'Bottom Overlay' },
   ];
 
-  readonly scaleBadgeLabel = computed(() => {
-    const s = this.workspace.activeProductScale();
-    if (s === 'large_floor') return 'Scale: Full-Size Floor';
-    if (s === 'apparel') return 'Scale: Apparel';
-    if (s === 'tabletop_small') return 'Scale: Macro Tabletop';
-    return 'Scale: Studio Tabletop';
-  });
+  readonly workflows: { id: StudioWorkflowMode; label: string }[] = [
+    { id: 'amazon_white_hero', label: 'White Background' },
+    { id: 'lifestyle_studio', label: 'Lifestyle Scene' },
+    { id: 'ad_style_transfer', label: 'Match Ad Style' },
+  ];
+
+  readonly pipelineSteps = [
+    { key: 'routing', label: '1. Prepare' },
+    { key: 'cutout', label: '2. Style' },
+    { key: 'sampling', label: '3. Relight' },
+    { key: 'compliance', label: '4. Check' },
+  ] as const;
 
   readonly displayedImage = computed(() => {
     if (this.comparingOriginal() && this.workspace.sourceImageDataUrl()) {
@@ -68,55 +77,12 @@ export class StudioPage {
   });
 
   readonly canCompareOriginal = computed(
-    () => Boolean(this.workspace.studioResult() && this.workspace.sourceImageDataUrl()),
+    () => Boolean(this.workspace.activeAsset() && this.workspace.sourceImageDataUrl()),
   );
-
-  readonly workflows: { id: StudioWorkflowMode; label: string; hint: string }[] = [
-    { id: 'amazon_white_hero', label: 'Amazon White Hero', hint: '#FFFFFF + >=85% fill check' },
-    { id: 'ad_style_transfer', label: 'Ad-Style Transfer', hint: 'Match reference ad lighting & mood' },
-    { id: 'lifestyle_studio', label: 'Brand DNA Scene', hint: 'Editorial storefront campaign look' },
-  ];
-
-  readonly pipelineSteps = [
-    { key: 'routing', label: '1. Route' },
-    { key: 'cutout', label: '2. Prep' },
-    { key: 'sampling', label: '3. Relight' },
-    { key: 'compliance', label: '4. Verify' },
-  ] as const;
 
   readonly showCreativeLayers = computed(
     () => this.mode() !== 'amazon_white_hero' && this.workspace.creativeOverlay().layout !== 'clean',
   );
-
-  readonly activeRouteBadge = computed(() => {
-    const h = this.workspace.health()?.engines;
-    const pref = this.engine();
-    if (pref === 'local_fallback') {
-      return { tone: 'neutral', text: 'Local Processor' };
-    }
-    if (pref === 'comfyui' || (pref === 'auto' && h?.studio_auto_priority !== 'gemini_first' && h?.comfyui_online)) {
-      return {
-        tone: h?.comfyui_online ? 'verified' : 'review',
-        text: h?.comfyui_online
-          ? h?.comfyui_kontext_ready
-            ? 'Local GPU · FLUX.1 Kontext'
-            : 'Local GPU · RTX Ready'
-          : 'Local GPU · Offline (Will Failover)',
-      };
-    }
-    if (h?.gemini_configured) {
-      return { tone: 'accent', text: `Cloud · ${h.gemini_image_model}` };
-    }
-    return { tone: 'neutral', text: 'Local Studio Fallback' };
-  });
-
-  readonly activeEngineTag = computed(() => {
-    const eng = this.workspace.studioProgress()?.engine;
-    if (eng === 'comfyui') return 'LOCAL RTX GPU';
-    if (eng === 'gemini') return 'CLOUD GEMINI';
-    if (eng === 'local_fallback') return 'LOCAL PROCESSOR';
-    return 'HYBRID ROUTER';
-  });
 
   readonly stageIndex = computed(() => {
     const st = this.workspace.studioProgress()?.stage;
@@ -128,8 +94,19 @@ export class StudioPage {
   });
 
   constructor() {
-    void this.workspace.fetchHealth();
     this.destroyRef.onDestroy(() => this.stopTimer());
+
+    // Whenever the user switches products, reset Studio prompt & comparison state cleanly
+    effect(() => {
+      const pid = this.workspace.activeProductId();
+      if (pid !== this.lastProductId) {
+        this.lastProductId = pid;
+        this.customPrompt.set('');
+        this.comparingOriginal.set(false);
+        this.errorText.set(null);
+        this.exportStatus.set('');
+      }
+    });
   }
 
   private startTimer(): void {
@@ -157,7 +134,7 @@ export class StudioPage {
       this.mode.set('lifestyle_studio');
     }
     this.customPrompt.set(preset.prompt);
-    this.exportStatus.set(`Applied "${preset.label}" scene direction.`);
+    this.exportStatus.set(`Selected "${preset.label}" direction.`);
   }
 
   setLayout(layout: OverlayLayoutMode): void {
@@ -171,19 +148,50 @@ export class StudioPage {
     this.comparingOriginal.set(!this.comparingOriginal());
   }
 
-  selectGalleryShot(item: import('../../core/models/studio.models').StudioGenerateResponse): void {
+  async onStyleRefPicked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const scan = await this.safety.screenBlob(file);
+    if (scan.blocked) {
+      this.errorText.set('This reference photo could not be accepted.');
+      return;
+    }
+    const norm = await this.normalizer.normalizeBlob(file, 1280);
+    this.workspace.setStyleReference(norm.dataUrl, norm.base64, norm.mimeType);
+    this.errorText.set(null);
+  }
+
+  async selectSavedShot(asset: StudioAssetDocType | null): Promise<void> {
     this.comparingOriginal.set(false);
-    this.workspace.selectStudioResult(item);
+    await this.workspace.selectAsset(asset?.id ?? null);
+    if (asset) {
+      this.mode.set(asset.mode);
+      this.aspectRatio.set(asset.aspect_ratio);
+      this.exportStatus.set('Saved as main product photo.');
+    }
+  }
+
+  async deleteSavedShot(event: Event, assetId: string): Promise<void> {
+    event.stopPropagation();
+    await this.workspace.deleteAsset(assetId);
   }
 
   fixDesign(): void {
     this.workspace.fixCreativeDesign();
-    this.exportStatus.set('Aligned layers to Social Scope Brand Book guidelines.');
+    this.exportStatus.set('Reset layout to brand defaults.');
+  }
+
+  modeLabel(m: StudioWorkflowMode): string {
+    if (m === 'amazon_white_hero') return 'White';
+    if (m === 'ad_style_transfer') return 'Styled';
+    return 'Scene';
   }
 
   async generate(): Promise<void> {
     if (!this.workspace.sourceImageBase64()) {
-      this.errorText.set('Load a product photo or demo post from Intake first.');
+      this.errorText.set('Select or add a product from Products first.');
       return;
     }
     this.comparingOriginal.set(false);
@@ -192,21 +200,17 @@ export class StudioPage {
     this.exportStatus.set('');
     this.startTimer();
     try {
-      const res = await this.workspace.generateStudioCreative({
+      await this.workspace.generateStudioCreative({
         mode: this.mode(),
-        engine: this.engine(),
         quality: this.quality(),
-        autoQcRetry: this.autoQcRetry(),
         aspectRatio: this.aspectRatio(),
         customPrompt: this.customPrompt(),
         safetyVerified: true,
       });
-      this.exportStatus.set(
-        `Rendered via ${res.engine_used} in ${this.elapsedSeconds().toFixed(1)}s.`,
-      );
+      this.exportStatus.set(`Photo saved (${this.elapsedSeconds().toFixed(0)}s).`);
     } catch (err: unknown) {
       const e = err as { error?: { detail?: string }; message?: string };
-      this.errorText.set(e?.error?.detail || e?.message || 'Generation failed.');
+      this.errorText.set(e?.error?.detail || e?.message || 'Could not generate photo. Please try again.');
     } finally {
       this.stopTimer();
       this.generating.set(false);
@@ -260,7 +264,7 @@ export class StudioPage {
       }
 
       if (ov.showLogo) {
-        const brandLabel = this.brand.dna().brand_name || 'Social Scope Studio';
+        const brandLabel = this.brand.dna().brand_name || 'Social Scope';
         const iconSize = Math.round(imgW * 0.042);
         const fontSize = Math.round(imgW * 0.021);
         ctx.font = `600 ${fontSize}px "DM Sans", sans-serif`;
@@ -294,7 +298,7 @@ export class StudioPage {
           ctx.drawImage(logoImg, ix, iy, iconSize, iconSize);
           ctx.restore();
         } catch {
-          // Proceed with brand text pill even if icon image is unavailable
+          // Proceed with brand text pill
         }
 
         ctx.fillStyle = '#FAF7F2';
@@ -344,6 +348,6 @@ export class StudioPage {
     link.href = canvas.toDataURL('image/png');
     link.download = `socialscope-${this.mode()}-${Date.now()}.png`;
     link.click();
-    this.exportStatus.set('Exported high-resolution studio PNG.');
+    this.exportStatus.set('Downloaded PNG.');
   }
 }

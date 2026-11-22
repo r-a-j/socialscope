@@ -91,7 +91,7 @@ def evaluate_amazon(
             value=product.sku,
             required=True,
             confidence=conf.get("sku", 0.95 if product.sku else 0.0),
-            rule="Required · Unique path key in PUT /listings/2021-08-01/items/{sellerId}/{sku}",
+            rule="Required · Unique product code for inventory tracking",
             suggestions=suggest_sku(product),
         ),
         classify_field(
@@ -100,7 +100,7 @@ def evaluate_amazon(
             value=product.price,
             required=True,
             confidence=conf.get("price", 0.95 if product.price is not None else 0.0),
-            rule="Required · purchasable_offer.our_price",
+            rule="Required · Selling price including tax",
             suggestions=suggest_price(product.category, product.currency),
         ),
         classify_field(
@@ -118,7 +118,7 @@ def evaluate_amazon(
             value=product.material,
             required=True,
             confidence=conf.get("material", 0.9 if product.material else 0.0),
-            rule="Required for Apparel / Home / Accessories Product Types",
+            rule="Required · Primary product material",
         ),
         classify_field(
             key="color",
@@ -126,7 +126,7 @@ def evaluate_amazon(
             value=product.color,
             required=True,
             confidence=conf.get("color", 0.92 if product.color else 0.0),
-            rule="Required · color[0].value",
+            rule="Required · Main product color",
         ),
         classify_field(
             key="dimensions_cm",
@@ -227,7 +227,7 @@ def evaluate_amazon(
     score, req_filled, req_total, missing_req, needs_review, verified = summarize_scores(fields)
     return MarketplaceValidationResult(
         marketplace="amazon",
-        display_name="Amazon SP-API",
+        display_name="Amazon",
         schema_version="Listings Items v2021-08-01",
         ready_score_pct=score,
         required_filled=req_filled,
@@ -238,9 +238,9 @@ def evaluate_amazon(
         fields=fields,
         issues=issues,
         image_requirements=[
-            "Main image must use pure white (#FFFFFF) background with zero text overlays.",
-            "Product should fill >= 85% of the frame longest edge at >= 1000px for zoom.",
-            "SP-API requires public HTTPS image URLs (binary upload is not accepted).",
+            "Main photo must use a pure white (#FFFFFF) background with no text overlays.",
+            "Product should fill at least 85% of the frame and be at least 1000px for zoom.",
+            "Exported photos should be hosted on a public HTTPS link when uploading via feed.",
         ],
         api_payload=api_payload,
         csv_preview=csv_preview,

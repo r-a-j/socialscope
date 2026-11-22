@@ -39,11 +39,11 @@ def evaluate_shopify(
         ),
         classify_field(
             key="description",
-            label="Body HTML / Story Copy",
+            label="Product Description",
             value=product.description,
             required=True,
             confidence=conf.get("description", 0.92 if product.description else 0.0),
-            rule="Required · Supports rich HTML & Brand DNA storytelling",
+            rule="Required · Shown on your store product page",
         ),
         classify_field(
             key="brand",
@@ -64,11 +64,11 @@ def evaluate_shopify(
         ),
         classify_field(
             key="price",
-            label=f"Variant Price ({product.currency})",
+            label=f"Price ({product.currency})",
             value=product.price,
             required=True,
             confidence=conf.get("price", 0.95 if product.price is not None else 0.0),
-            rule="Required · Decimal price string in productSet",
+            rule="Required · Storefront retail price",
             suggestions=suggest_price(product.category, product.currency),
         ),
         classify_field(

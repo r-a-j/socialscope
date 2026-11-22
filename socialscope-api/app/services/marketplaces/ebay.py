@@ -45,11 +45,11 @@ def evaluate_ebay(
     fields = [
         classify_field(
             key="title",
-            label="eBay Listing Title (<= 80 chars)",
+            label="Listing Title (max 80 chars)",
             value=product.title,
             required=True,
             confidence=conf.get("title", 0.9 if product.title else 0.0),
-            rule="Strict 80-character maximum in eBay Inventory API",
+            rule="Required · Strict 80-character maximum on eBay",
             force_review=title_over_80,
             suggestions=(
                 [FieldSuggestion(value=compact_title_suggestion, rationale="Word-safe 80-character eBay title")]
@@ -63,7 +63,7 @@ def evaluate_ebay(
             value=product.sku,
             required=True,
             confidence=conf.get("sku", 0.95 if product.sku else 0.0),
-            rule="Required · PUT /sell/inventory/v1/inventory_item/{sku}",
+            rule="Required · Unique product code for inventory sync",
             suggestions=suggest_sku(product),
         ),
         classify_field(
@@ -72,16 +72,16 @@ def evaluate_ebay(
             value=product.price,
             required=True,
             confidence=conf.get("price", 0.95 if product.price is not None else 0.0),
-            rule="Required · pricingSummary.price.value",
+            rule="Required · Fixed listing price",
             suggestions=suggest_price(product.category, product.currency),
         ),
         classify_field(
             key="condition",
-            label="Condition Enum",
+            label="Condition",
             value=product.condition or "NEW",
             required=True,
             confidence=0.98,
-            rule="Required · NEW, LIKE_NEW, USED_EXCELLENT, etc.",
+            rule="Required · NEW, LIKE_NEW, or USED_EXCELLENT",
         ),
         classify_field(
             key="brand",

@@ -10,16 +10,20 @@ import {
 import { RxDocument } from 'rxdb';
 import { DatabaseService } from '../database/database.service';
 import { SettingsDocType } from '../database/schemas/settings.schema';
-import { BrandDNA, DEFAULT_BRAND_DNA } from '../models/studio.models';
+import { BrandDNA, DEFAULT_BRAND_DNA, StudioEnginePreference } from '../models/studio.models';
 
 interface BrandState {
   theme: 'dark' | 'light';
+  studioEngine: StudioEnginePreference;
+  autoQa: boolean;
   dna: BrandDNA;
   rxdbReady: boolean;
 }
 
 const initialState: BrandState = {
   theme: 'dark',
+  studioEngine: 'auto',
+  autoQa: true,
   dna: { ...DEFAULT_BRAND_DNA },
   rxdbReady: false,
 };
@@ -31,11 +35,11 @@ export const BrandStore = signalStore(
     swatches: computed(() => {
       const dna = store.dna();
       return [
-        { hex: dna.primary_color, name: 'Terracotta' },
-        { hex: dna.secondary_color, name: 'Sandstone' },
-        { hex: dna.canvas_color, name: 'Obsidian' },
-        { hex: '#1B1917', name: 'Warm Basalt' },
-        { hex: dna.light_color, name: 'Gallery Paper' },
+        { hex: dna.primary_color, name: 'Primary Accent' },
+        { hex: dna.secondary_color, name: 'Secondary Accent' },
+        { hex: dna.canvas_color, name: 'Dark Canvas' },
+        { hex: '#1B1917', name: 'Charcoal Surface' },
+        { hex: dna.light_color, name: 'Light Ink' },
       ];
     }),
   })),
@@ -46,12 +50,19 @@ export const BrandStore = signalStore(
       }
     };
 
-    const persistToRxDb = async (theme: 'dark' | 'light', dna: BrandDNA): Promise<void> => {
+    const persistToDb = async (
+      theme: 'dark' | 'light',
+      dna: BrandDNA,
+      studioEngine: StudioEnginePreference,
+      autoQa: boolean,
+    ): Promise<void> => {
       try {
         const db = await dbService.getDatabase();
         const doc = await db.settings.findOne('brand_preferences').exec();
         const patchFields = {
           theme,
+          studio_engine: studioEngine,
+          auto_qa: autoQa,
           ...dna,
           tone_of_voice: [...dna.tone_of_voice],
           updated_at: Date.now(),
@@ -65,7 +76,7 @@ export const BrandStore = signalStore(
           });
         }
       } catch (err) {
-        console.warn('[BrandStore] RxDB persist skipped:', err);
+        console.warn('[BrandStore] Persist skipped:', err);
       }
     };
 
@@ -93,16 +104,21 @@ export const BrandStore = signalStore(
               gpsr_responsible_party: raw.gpsr_responsible_party,
             };
             syncDomTheme(theme);
-            patchState(store, { theme, dna, rxdbReady: true });
+            patchState(store, {
+              theme,
+              studioEngine: raw.studio_engine ?? 'auto',
+              autoQa: raw.auto_qa ?? true,
+              dna,
+              rxdbReady: true,
+            });
           };
 
           const doc = await query.exec();
           applyDoc(doc);
-          // Live multi-tab reactive RxDB subscription
           query.$.subscribe((liveDoc) => applyDoc(liveDoc));
           return;
         } catch (err) {
-          console.warn('[BrandStore] RxDB hydrate fallback:', err);
+          console.warn('[BrandStore] Hydrate fallback:', err);
         }
         syncDomTheme(store.theme());
         patchState(store, { rxdbReady: false });
@@ -111,14 +127,24 @@ export const BrandStore = signalStore(
       async setTheme(theme: 'dark' | 'light'): Promise<void> {
         syncDomTheme(theme);
         patchState(store, { theme });
-        await persistToRxDb(theme, store.dna());
+        await persistToDb(theme, store.dna(), store.studioEngine(), store.autoQa());
       },
 
       async toggleTheme(): Promise<void> {
         const next: 'dark' | 'light' = store.theme() === 'dark' ? 'light' : 'dark';
         syncDomTheme(next);
         patchState(store, { theme: next });
-        await persistToRxDb(next, store.dna());
+        await persistToDb(next, store.dna(), store.studioEngine(), store.autoQa());
+      },
+
+      async setStudioEngine(engine: StudioEnginePreference): Promise<void> {
+        patchState(store, { studioEngine: engine });
+        await persistToDb(store.theme(), store.dna(), engine, store.autoQa());
+      },
+
+      async setAutoQa(enabled: boolean): Promise<void> {
+        patchState(store, { autoQa: enabled });
+        await persistToDb(store.theme(), store.dna(), store.studioEngine(), enabled);
       },
 
       patchDnaField<K extends keyof BrandDNA>(key: K, value: BrandDNA[K]): void {
@@ -128,13 +154,13 @@ export const BrandStore = signalStore(
       async saveDna(dna?: BrandDNA): Promise<void> {
         const target = dna ? { ...dna } : store.dna();
         patchState(store, { dna: target });
-        await persistToRxDb(store.theme(), target);
+        await persistToDb(store.theme(), target, store.studioEngine(), store.autoQa());
       },
 
       async resetDefaults(): Promise<void> {
         const defaults = { ...DEFAULT_BRAND_DNA };
-        patchState(store, { dna: defaults });
-        await persistToRxDb(store.theme(), defaults);
+        patchState(store, { dna: defaults, studioEngine: 'auto', autoQa: true });
+        await persistToDb(store.theme(), defaults, 'auto', true);
       },
     };
   }),

@@ -20,7 +20,7 @@ export class WorkbenchPage {
   readonly workspace = inject(WorkspaceStore);
 
   readonly marketplaces: { id: MarketplaceId; label: string }[] = [
-    { id: 'amazon', label: 'Amazon SP-API' },
+    { id: 'amazon', label: 'Amazon' },
     { id: 'shopify', label: 'Shopify' },
     { id: 'ebay', label: 'eBay' },
     { id: 'etsy', label: 'Etsy' },
@@ -109,7 +109,7 @@ export class WorkbenchPage {
 
   async applySuggestion(fieldKey: string, suggestedValue: string): Promise<void> {
     await this.applyFieldEdit(fieldKey, suggestedValue);
-    this.flashToast(`Applied suggestion to ${fieldKey} and re-scored all 4 marketplaces.`);
+    this.flashToast('Updated listing details across all 4 channels.');
   }
 
   async applyAllSuggestions(): Promise<void> {
@@ -165,7 +165,7 @@ export class WorkbenchPage {
     this.saving.set(true);
     try {
       await this.workspace.updateProductAndRevalidate(updated);
-      this.flashToast(`Applied ${applied} suggested defaults and re-scored all 4 channels.`);
+      this.flashToast(`Filled ${applied} fields across all 4 channels.`);
     } finally {
       this.saving.set(false);
     }
@@ -192,14 +192,14 @@ export class WorkbenchPage {
     a.download = `socialscope-4-channel-bundle-${(prod.sku || prod.id || 'draft').toLowerCase()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    this.flashToast('Exported complete 4-marketplace JSON + CSV bundle.');
+    this.flashToast('Downloaded 4-channel export bundle.');
   }
 
   async copyApiJson(): Promise<void> {
     const json = this.formattedPayload();
     if (!json) return;
     await navigator.clipboard.writeText(json).catch(() => undefined);
-    this.flashToast(`Copied ${this.workspace.activeValidation()?.display_name} API payload JSON.`);
+    this.flashToast(`Copied ${this.workspace.activeValidation()?.display_name} listing data.`);
   }
 
   downloadCsv(): void {
@@ -212,7 +212,7 @@ export class WorkbenchPage {
     a.download = `socialscope-${val.marketplace}-listing.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    this.flashToast(`Exported ${val.display_name} Seller CSV.`);
+    this.flashToast(`Downloaded ${val.display_name} CSV.`);
   }
 
   private flashToast(msg: string): void {

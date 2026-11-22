@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BrandDNA } from '../../core/models/studio.models';
-import { ImageSafetyService } from '../../core/services/image-safety.service';
+import { BrandDNA, StudioEnginePreference } from '../../core/models/studio.models';
 import { BrandStore } from '../../core/store/brand.store';
 import { WorkspaceStore } from '../../core/store/workspace.store';
 
@@ -16,7 +15,6 @@ import { WorkspaceStore } from '../../core/store/workspace.store';
 export class BrandDnaPage {
   readonly brand = inject(BrandStore);
   readonly workspace = inject(WorkspaceStore);
-  readonly safety = inject(ImageSafetyService);
 
   readonly savedNotice = signal('');
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -28,13 +26,22 @@ export class BrandDnaPage {
   async saveDna(): Promise<void> {
     await this.brand.saveDna();
     await this.workspace.revalidateCurrent();
-    this.flashNotice('Brand DNA persisted reactively in RxDB (Dexie storage).');
+    this.flashNotice('Brand settings saved.');
   }
 
   async resetOfficialBrandBook(): Promise<void> {
     await this.brand.resetDefaults();
     await this.workspace.revalidateCurrent();
-    this.flashNotice('Restored official Gallery Terracotta & Ink Brand Book defaults.');
+    this.flashNotice('Restored default brand settings.');
+  }
+
+  async onEngineChange(engine: StudioEnginePreference): Promise<void> {
+    await this.brand.setStudioEngine(engine);
+    this.flashNotice('Updated studio rendering preference.');
+  }
+
+  async onAutoQaToggle(enabled: boolean): Promise<void> {
+    await this.brand.setAutoQa(enabled);
   }
 
   refreshHealth(): void {

@@ -73,7 +73,7 @@ def evaluate_etsy(
             value=product.price,
             required=True,
             confidence=conf.get("price", 0.95 if product.price is not None else 0.0),
-            rule="Required · Positive float price",
+            rule="Required · Listing retail price",
             suggestions=suggest_price(product.category, product.currency),
         ),
         classify_field(
@@ -82,7 +82,7 @@ def evaluate_etsy(
             value=product.who_made,
             required=True,
             confidence=0.95 if product.who_made else 0.0,
-            rule="Required Etsy taxonomy · i_did | someone_else | collective",
+            rule="Required · i_did, collective, or someone_else",
             suggestions=[
                 FieldSuggestion(value="i_did", rationale="Made directly by your studio"),
                 FieldSuggestion(value="collective", rationale="Made by small workshop team"),
@@ -94,7 +94,7 @@ def evaluate_etsy(
             value=product.when_made,
             required=True,
             confidence=0.95 if product.when_made else 0.0,
-            rule="Required Etsy taxonomy · made_to_order | 2020_2026 | vintage",
+            rule="Required · made_to_order, 2020_2026, or vintage",
             suggestions=[
                 FieldSuggestion(value="made_to_order", rationale="Crafted on order"),
                 FieldSuggestion(value="2020_2026", rationale="Recent small-batch release"),

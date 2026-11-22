@@ -1,11 +1,18 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { DraftListingDocType } from '../../core/database/schemas/draft-listing.schema';
-import { DemoInstagramPost, SafetyScanResult } from '../../core/models/studio.models';
+import { ProductDocType } from '../../core/database/schemas/product.schema';
+import { DemoInstagramPost } from '../../core/models/studio.models';
 import { ImageNormalizerService } from '../../core/services/image-normalizer.service';
 import { ImageSafetyService } from '../../core/services/image-safety.service';
 import { WorkspaceStore } from '../../core/store/workspace.store';
+
+interface PendingImage {
+  dataUrl: string;
+  base64: string;
+  mime: string;
+  meta: string;
+}
 
 @Component({
   selector: 'app-intake-page',
@@ -17,20 +24,21 @@ import { WorkspaceStore } from '../../core/store/workspace.store';
 })
 export class IntakePage {
   readonly workspace = inject(WorkspaceStore);
-  readonly safety = inject(ImageSafetyService);
+  private readonly safety = inject(ImageSafetyService);
   private readonly normalizer = inject(ImageNormalizerService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly createTab = signal<'upload' | 'instagram'>('upload');
+  readonly showCreator = signal(true);
+  readonly pendingProduct = signal<PendingImage | null>(null);
+  readonly pendingStyle = signal<PendingImage | null>(null);
+  readonly productSafetyVerified = signal(false);
   readonly caption = signal('');
   readonly busy = signal(false);
   readonly busyStage = signal('');
   readonly busyElapsed = signal(0);
   readonly errorBanner = signal<string | null>(null);
-  readonly productScan = signal<SafetyScanResult | null>(null);
-  readonly styleScan = signal<SafetyScanResult | null>(null);
-  readonly productMeta = signal<string>('');
-  readonly styleMeta = signal<string>('');
   readonly dragTarget = signal<'product' | 'style' | null>(null);
   private busyTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -60,6 +68,17 @@ export class IntakePage {
     this.stopBusyTimer();
     this.busy.set(false);
     this.busyStage.set('');
+  }
+
+  startFreshProduct(): void {
+    this.showCreator.set(true);
+    this.createTab.set('upload');
+    this.pendingProduct.set(null);
+    this.pendingStyle.set(null);
+    this.caption.set('');
+    this.errorBanner.set(null);
+    const el = document.getElementById('new-product-card');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   async onProductSelected(event: Event): Promise<void> {
@@ -98,7 +117,7 @@ export class IntakePage {
     const file = event.dataTransfer?.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      this.errorBanner.set('Please drop a JPEG, PNG, or WebP image file.');
+      this.errorBanner.set('Please upload a JPEG, PNG, or WebP image.');
       return;
     }
     if (target === 'product') {
@@ -110,60 +129,66 @@ export class IntakePage {
 
   private async processProductFile(file: File): Promise<void> {
     this.errorBanner.set(null);
-
     const scan = await this.safety.screenBlob(file);
-    this.productScan.set(scan);
     if (scan.blocked) {
-      this.errorBanner.set(
-        scan.reason || 'Image blocked locally by On-Device ONNX Safety Shield.',
-      );
-      this.workspace.setSourceImage('', '', 'image/webp');
+      this.errorBanner.set('This image could not be accepted. Please choose a different product photo.');
+      this.pendingProduct.set(null);
       return;
     }
-
+    this.productSafetyVerified.set(Boolean(scan.safe));
     const norm = await this.normalizer.normalizeBlob(file, 1440);
-    this.workspace.setSourceImage(norm.dataUrl, norm.base64, norm.mimeType);
-    this.productMeta.set(`${norm.width}x${norm.height} · ${(norm.bytes / 1024).toFixed(0)} KB`);
+    this.pendingProduct.set({
+      dataUrl: norm.dataUrl,
+      base64: norm.base64,
+      mime: norm.mimeType,
+      meta: `${norm.width} × ${norm.height}`,
+    });
   }
 
   private async processStyleFile(file: File): Promise<void> {
     this.errorBanner.set(null);
-
     const scan = await this.safety.screenBlob(file);
-    this.styleScan.set(scan);
     if (scan.blocked) {
-      this.errorBanner.set(
-        scan.reason || 'Reference screenshot blocked locally by On-Device ONNX Safety Shield.',
-      );
-      this.workspace.clearStyleReference();
+      this.errorBanner.set('This style reference image could not be accepted.');
+      this.pendingStyle.set(null);
       return;
     }
-
     const norm = await this.normalizer.normalizeBlob(file, 1280);
-    this.workspace.setStyleReference(norm.dataUrl, norm.base64, norm.mimeType);
-    this.styleMeta.set(`${norm.width}x${norm.height} · ${(norm.bytes / 1024).toFixed(0)} KB`);
+    this.pendingStyle.set({
+      dataUrl: norm.dataUrl,
+      base64: norm.base64,
+      mime: norm.mimeType,
+      meta: `${norm.width} × ${norm.height}`,
+    });
   }
 
-  clearStyleRef(): void {
-    this.workspace.clearStyleReference();
-    this.styleScan.set(null);
-    this.styleMeta.set('');
+  clearPendingProduct(): void {
+    this.pendingProduct.set(null);
   }
 
-  async launchFromUpload(targetRoute: '/listings' | '/studio'): Promise<void> {
-    if (!this.workspace.sourceImageBase64() && !this.caption().trim()) {
-      this.errorBanner.set(
-        'Upload a product photo, paste a caption, or pick an Instagram Business post.',
-      );
+  clearPendingStyle(): void {
+    this.pendingStyle.set(null);
+  }
+
+  async createFromUpload(targetRoute: '/studio' | '/listings'): Promise<void> {
+    const prod = this.pendingProduct();
+    if (!prod && !this.caption().trim()) {
+      this.errorBanner.set('Add a product photo or short product description to continue.');
       return;
     }
-    const textModel = this.workspace.health()?.engines?.gemini_configured
-      ? `Extracting product schema via ${this.workspace.health()?.engines?.gemini_text_model} (Cloud)...`
-      : 'Extracting product schema via local deterministic extractor...';
-    this.startBusy(textModel);
+    this.startBusy('Reading product details and setting up your workspace...');
     this.errorBanner.set(null);
     try {
-      await this.workspace.extractFromUpload(this.caption(), Boolean(this.productScan()?.safe));
+      const style = this.pendingStyle();
+      await this.workspace.createProductFromUpload(
+        this.caption(),
+        this.productSafetyVerified(),
+        prod ? { dataUrl: prod.dataUrl, base64: prod.base64, mime: prod.mime } : { dataUrl: '', base64: '', mime: 'image/webp' },
+        style ? { dataUrl: style.dataUrl, base64: style.base64, mime: style.mime } : null,
+      );
+      this.pendingProduct.set(null);
+      this.pendingStyle.set(null);
+      this.caption.set('');
       await this.router.navigate([targetRoute]);
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
@@ -172,11 +197,11 @@ export class IntakePage {
     }
   }
 
-  async loadDemoPost(post: DemoInstagramPost, targetRoute: '/listings' | '/studio'): Promise<void> {
-    this.startBusy('Scoring 4 marketplace schemas (Amazon, Shopify, eBay, Etsy)...');
+  async importInstagramPost(post: DemoInstagramPost, targetRoute: '/studio' | '/listings'): Promise<void> {
+    this.startBusy('Importing product and preparing channel listings...');
     this.errorBanner.set(null);
     try {
-      await this.workspace.extractFromDemo(post);
+      await this.workspace.createProductFromDemo(post);
       await this.router.navigate([targetRoute]);
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
@@ -185,11 +210,11 @@ export class IntakePage {
     }
   }
 
-  async openSavedDraft(draft: DraftListingDocType, targetRoute: '/listings' | '/studio'): Promise<void> {
-    this.startBusy('Restoring RxDB draft & re-scoring 4 marketplaces...');
+  async openSavedProduct(product: ProductDocType, targetRoute: '/studio' | '/listings'): Promise<void> {
+    this.startBusy(`Opening ${product.title}...`);
     this.errorBanner.set(null);
     try {
-      await this.workspace.resumeDraft(draft);
+      await this.workspace.openProduct(product);
       await this.router.navigate([targetRoute]);
     } catch (err: unknown) {
       this.errorBanner.set(this.formatError(err));
@@ -198,16 +223,19 @@ export class IntakePage {
     }
   }
 
-  async removeSavedDraft(id: string): Promise<void> {
-    await this.workspace.deleteDraft(id);
+  async removeSavedProduct(id: string): Promise<void> {
+    await this.workspace.deleteProduct(id);
+  }
+
+  formatCategory(cat: string): string {
+    return cat
+      .toLowerCase()
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
   }
 
   private formatError(err: unknown): string {
     const e = err as { error?: { detail?: string }; message?: string };
-    return (
-      e?.error?.detail ||
-      e?.message ||
-      'Unable to reach Social Scope API. Ensure the FastAPI server is running.'
-    );
+    return e?.error?.detail || e?.message || 'Could not reach the studio service. Please try again.';
   }
 }

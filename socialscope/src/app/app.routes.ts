@@ -1,12 +1,13 @@
 import { Routes } from '@angular/router';
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'intake', pathMatch: 'full' },
+  { path: '', redirectTo: 'products', pathMatch: 'full' },
   {
-    path: 'intake',
+    path: 'products',
     loadComponent: () =>
       import('./features/intake/intake.page').then((m) => m.IntakePage),
   },
+  { path: 'intake', redirectTo: 'products', pathMatch: 'full' },
   {
     path: 'studio',
     loadComponent: () =>
@@ -22,5 +23,5 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/brand-dna/brand-dna.page').then((m) => m.BrandDnaPage),
   },
-  { path: '**', redirectTo: 'intake' },
+  { path: '**', redirectTo: 'products' },
 ];

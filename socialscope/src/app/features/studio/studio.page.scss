@@ -145,6 +145,12 @@
   flex-direction: column;
   gap: 0.45rem;
 
+  &__title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ss-ink-secondary);
+  }
+
   &__list {
     display: flex;
     gap: 0.55rem;
@@ -154,8 +160,8 @@
 
   &__thumb {
     position: relative;
-    width: 68px;
-    height: 68px;
+    width: 72px;
+    height: 72px;
     flex-shrink: 0;
     padding: 0;
     border-radius: 10px;
@@ -175,6 +181,35 @@
       border-color: var(--ss-accent);
       box-shadow: 0 0 0 2px var(--ss-accent-soft);
     }
+
+    &:hover .filmstrip__del {
+      opacity: 1;
+    }
+  }
+
+  &__del {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 0;
+    background: rgba(15, 14, 13, 0.82);
+    color: #faf7f2;
+    font-size: 0.75rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0.75;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+
+    &:hover {
+      opacity: 1;
+      background: var(--ss-missing);
+    }
   }
 
   &__tag {
@@ -182,14 +217,44 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 0.1rem 0.2rem;
-    background: rgba(15, 14, 13, 0.78);
+    padding: 0.12rem 0.25rem;
+    background: rgba(15, 14, 13, 0.76);
     color: #faf7f2;
-    font-size: 0.54rem;
+    font-size: 0.6rem;
+    font-weight: 600;
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+.style-ref-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 11px;
+  background: var(--ss-surface-elevated);
+  border: 1px solid var(--ss-border);
+
+  &__img {
+    width: 38px;
+    height: 38px;
+    border-radius: 7px;
+    object-fit: cover;
+    border: 1px solid var(--ss-border);
+  }
+
+  &__text {
+    flex: 1;
+    font-size: 0.8rem;
+    color: var(--ss-ink-secondary);
+  }
+
+  &__pick {
+    cursor: pointer;
   }
 }
 
@@ -617,6 +682,32 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.inspector-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ss-ink);
+}
+
+.inspector-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--ss-ink-secondary);
+}
+
+.link-btn {
+  background: none;
+  border: 0;
+  color: var(--ss-ink-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ss-accent);
+  }
 }
 
 .layer-group {

@@ -269,7 +269,7 @@ async def _run_studio_generation(
                 }
             )
 
-    await _send("routing", 4, "Validating safety guardrails & product image", "Checking magic bytes & prompt safety")
+    await _send("routing", 4, "Preparing your product photo...", "Checking framing and image quality")
     screen_text_prompt(req.product_title, req.custom_prompt, req.brand_dna.lighting_style)
 
     product_bytes, product_mime = decode_and_validate_image(
@@ -288,8 +288,6 @@ async def _run_studio_generation(
         )
 
     notes: list[str] = []
-    if not req.client_safety_verified:
-        notes.append("Client ONNX pre-flight badge missing; server safety checks verified.")
 
     engine_used: str = "local_fallback"
     workflow_template: str | None = None
@@ -314,7 +312,7 @@ async def _run_studio_generation(
         if candidate == "comfyui":
             if not settings.should_probe_comfyui:
                 continue
-            await _send("routing", 10, "Checking local RTX GPU worker (127.0.0.1:8188)", "Smart hybrid router", "comfyui")
+            await _send("routing", 10, "Connecting to studio renderer...", "Selecting fastest available studio", "comfyui")
             comfy = ComfyUIHeadlessClient(
                 settings.comfyui_base_url,
                 timeout_seconds=settings.comfyui_timeout_seconds,
@@ -322,32 +320,29 @@ async def _run_studio_generation(
             )
             if not await comfy.is_available():
                 if req.engine == "comfyui":
-                    notes.append("Headless ComfyUI worker is offline on 127.0.0.1:8188; falling back gracefully.")
-                    await _send("routing", 18, "Local ComfyUI offline · Switching to local processor", "Start with pnpm run dev:comfy", "local_fallback")
+                    notes.append("Local studio renderer was offline; used basic framing.")
+                    await _send("routing", 18, "Using basic studio framing...", "", "local_fallback")
                 else:
-                    notes.append("Local ComfyUI worker offline; auto-switching to cloud studio engine.")
-                    await _send("routing", 16, "Local GPU offline · Auto-switching to Gemini Cloud", "Zero-downtime hybrid failover", "gemini")
+                    await _send("routing", 16, "Switching to cloud studio...", "", "gemini")
                 continue
 
             try:
                 comfy_caps = await comfy.get_capabilities()
                 style_cue = ""
                 if req.mode == "ad_style_transfer" and style_bytes is not None:
-                    await _send("cutout", 12, "Distilling reference ad lighting & mood (Gemini Vision)", "Analyzing palette, surface & shadows", "comfyui")
+                    await _send("cutout", 12, "Reading lighting & mood from reference photo...", "", "comfyui")
                     style_cue = await distill_ad_style_prompt(
                         style_reference_bytes=style_bytes,
                         style_mime=style_mime or "image/jpeg",
                         brand_dna=req.brand_dna,
                         settings=settings,
                     )
-                    if style_cue:
-                        notes.append("Distilled reference ad art direction via Gemini Vision.")
 
                 fallback_scene = default_scene_presets_for_scale(req.product_scale)[0].prompt
                 direction = req.custom_prompt.strip() or style_cue or fallback_scene
 
                 if comfy_caps.get("kontext_ready"):
-                    await _send("cutout", 13, "Optimizing FLUX.1-Kontext surgical edit prompt", "Enforcing swept ground, scale & zero debris", "comfyui")
+                    await _send("cutout", 13, "Designing scene & lighting composition...", "", "comfyui")
                     prompt = await compile_kontext_edit_prompt(
                         mode=req.mode,
                         product_title=req.product_title,
@@ -379,11 +374,10 @@ async def _run_studio_generation(
                     progress_cb=emit,
                 )
                 engine_used = "comfyui"
-                notes.append(f"Rendered locally on GPU via headless ComfyUI ('{workflow_template}', quality={req.quality}).")
 
-                # Automated AI Vision QA Gate (free Gemini 3.5 Flash Lite) with 1x self-healing retry if artifacts appear
+                # Automated Quality Inspection with 1x self-healing retry if artifacts appear
                 if settings.has_gemini and comfy_caps.get("kontext_ready"):
-                    await _send("compliance", 91, "AI Quality Inspector checking for artifacts & lighting", "Comparing rendered shot against original photo", "comfyui")
+                    await _send("compliance", 91, "Checking final image quality...", "Verifying lighting, framing and clean background", "comfyui")
                     qa = await inspect_rendered_creative(
                         original_bytes=product_bytes,
                         original_mime=product_mime,
@@ -393,9 +387,8 @@ async def _run_studio_generation(
                         settings=settings,
                     )
                     if qa is not None and not qa.passed and req.auto_qc_retry:
-                        defect_summary = "; ".join(qa.artifacts_found) or "visual artifact detected"
-                        notes.append(f"AI QA flagged initial render ({qa.score}/100: {defect_summary}); auto-refined cleanly.")
-                        await _send("sampling", 30, f"AI QA spotted defect ({defect_summary[:48]}) · Auto-refining shot", qa.fix_hint or "Re-rendering with clean swept ground instruction", "comfyui")
+                        defect_summary = "; ".join(qa.artifacts_found) or "minor imperfection"
+                        await _send("sampling", 30, "Refining image details...", "Polishing lighting and cleaning edges", "comfyui")
                         retry_prompt = await compile_kontext_edit_prompt(
                             mode=req.mode,
                             product_title=req.product_title,
@@ -433,27 +426,25 @@ async def _run_studio_generation(
                     else:
                         quality_audit = qa
             except Exception as exc:  # noqa: BLE001
-                notes.append(f"ComfyUI render fallback ({type(exc).__name__}: {str(exc)[:140]}).")
-                await _send("routing", 20, "Local GPU render interrupted · Failing over gracefully", str(exc)[:100], "auto")
+                notes.append(f"Switched studio renderer ({type(exc).__name__}).")
+                await _send("routing", 20, "Switching studio renderer...", "", "auto")
 
         elif candidate == "gemini":
             if not settings.has_gemini:
-                if req.engine == "gemini":
-                    notes.append("GEMINI_API_KEY is not configured; falling back to local studio processor.")
                 continue
             try:
                 await _send(
                     "cutout",
                     28,
-                    f"Uploading product & Brand DNA to Cloud ({settings.gemini_image_model})",
-                    "Multimodal cloud studio request",
+                    "Preparing product for cloud studio...",
+                    "Sending photo and lighting preferences",
                     "gemini",
                 )
                 await _send(
                     "sampling",
                     56,
-                    f"Generating commercial studio render via {settings.gemini_image_model}",
-                    "Serverless Google GenAI cloud rendering",
+                    "Creating studio photograph...",
+                    "Applying lighting, reflections and shadows",
                     "gemini",
                 )
                 prepped_cloud_bytes, _ = preprocess_for_studio(
@@ -473,8 +464,8 @@ async def _run_studio_generation(
                     settings=settings,
                 )
                 engine_used = "gemini"
-                notes.append(f"Rendered serverlessly with {img_model_used}.")
-                await _send("compliance", 91, "AI Quality Inspector checking cloud render", "Comparing rendered shot against original photo", "gemini")
+                _ = img_model_used
+                await _send("compliance", 91, "Checking final image quality...", "Verifying lighting and framing", "gemini")
                 quality_audit = await inspect_rendered_creative(
                     original_bytes=product_bytes,
                     original_mime=product_mime,
@@ -483,27 +474,23 @@ async def _run_studio_generation(
                     mode=req.mode,
                     settings=settings,
                 )
-            except GeminiImageQuotaUnavailableError as exc:
-                notes.append(
-                    f"{exc} Start local RTX 3070 ComfyUI (`pnpm run dev:comfy`) or enable Tier 1 billing for cloud renders."
-                )
+            except GeminiImageQuotaUnavailableError:
                 await _send(
                     "routing",
                     64,
-                    "Cloud image quota is Free Tier (0/0) · Using local studio processor",
-                    "Link Tier 1 billing or start local RTX ComfyUI",
+                    "Using standard white-background framing...",
+                    "",
                     "local_fallback",
                 )
-            except Exception as exc:  # noqa: BLE001
-                notes.append(f"Gemini image generation fallback ({type(exc).__name__}); using local studio processor.")
-                await _send("routing", 64, "Cloud engine unavailable · Switching to local processor", type(exc).__name__, "local_fallback")
+            except Exception:  # noqa: BLE001
+                await _send("routing", 64, "Using standard studio framing...", "", "local_fallback")
 
         elif candidate == "local_fallback":
             await _send(
                 "sampling",
                 76,
-                "Composing deterministic studio hero locally",
-                "Pure #FFFFFF framing & aspect ratio processor",
+                "Framing clean studio photo...",
+                "Centering product and adjusting margins",
                 "local_fallback",
             )
             rendered_bytes, fallback_notes = render_local_studio_fallback(
@@ -519,12 +506,12 @@ async def _run_studio_generation(
     if rendered_bytes is None:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Visual Studio failed to produce an output image.",
+            detail="Could not create studio photo. Please try again.",
         )
-    await _send("compliance", 95, "Running marketplace image compliance check", "Checking resolution, border purity & fill ratio", engine_used)
+    await _send("compliance", 95, "Checking photo dimensions and framing...", "", engine_used)
     compliance = analyze_image_compliance(rendered_bytes)
     out_b64 = base64.b64encode(rendered_bytes).decode("ascii")
-    await _send("done", 100, "Studio render complete", f"Engine: {engine_used}", engine_used)
+    await _send("done", 100, "Photo ready", "", engine_used)
     return StudioGenerateResponse(
         engine_used=engine_used,  # type: ignore[arg-type]
         mode=req.mode,

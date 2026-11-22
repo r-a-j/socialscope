@@ -396,11 +396,9 @@ class ComfyUIHeadlessClient:
         progress_cb: ProgressCallback | None = None,
         progress_range: tuple[int, int] = (20, 88),
         node_labels: dict[str, tuple[str, str, int]] | None = None,
-        model_label: str | None = None,
     ) -> bytes:
         client_id = f"socialscope-{uuid.uuid4().hex[:10]}"
         p_start, p_end = progress_range
-        active_model_label = model_label or self.preferred_checkpoint
 
         async def _ws_listener(
             prompt_id_holder: list[str],
@@ -442,7 +440,7 @@ class ComfyUIHeadlessClient:
                                     stage=stage_name,
                                     percent=node_pct,
                                     label=stage_label,
-                                    detail=f"ComfyUI node #{node_id} on GPU",
+                                    detail="",
                                 )
                         elif mtype == "progress":
                             val = int(data.get("value") or 0)
@@ -452,8 +450,8 @@ class ComfyUIHeadlessClient:
                                 progress_cb,
                                 stage="sampling",
                                 percent=pct,
-                                label=f"Rendering studio lighting & scene (Step {val}/{mx})",
-                                detail=f"{active_model_label} on local RTX GPU",
+                                label=f"Relighting product & scene (Step {val} of {mx})",
+                                detail="Crafting natural shadows and reflections",
                                 step=val,
                                 total_steps=mx,
                             )
@@ -557,8 +555,8 @@ class ComfyUIHeadlessClient:
                 progress_cb,
                 stage="cutout",
                 percent=16,
-                label="Pre-processing clarity & orientation",
-                detail="EXIF fix, Lanczos normalize & subtle decal sharpening",
+                label="Enhancing photo clarity...",
+                detail="Preparing sharp product details",
             )
             prepped_bytes, prepped_mime = preprocess_for_studio(
                 product_bytes,
@@ -593,34 +591,32 @@ class ComfyUIHeadlessClient:
                 kontext_graph["13"]["inputs"]["model"] = ["1", 0]
                 kontext_graph["13"]["inputs"]["steps"] = 18
 
-            mode_label = "Fast 12-step Turbo" if use_turbo else "Pristine 18-step Native FLUX.1-Kontext"
             await self._emit(
                 progress_cb,
                 stage="cutout",
                 percent=22,
-                label=f"Preparing {mode_label}",
-                detail=f"{caps['kontext_unet']} ({gpu_short})",
+                label="Setting up studio scene...",
+                detail="Preparing lighting and shadows",
             )
             raw_out = await self._execute_graph(
                 kontext_graph,
                 tpl_name,
                 progress_cb=progress_cb,
                 progress_range=(42, 86),
-                model_label=str(caps["kontext_unet"]),
                 node_labels={
-                    "1": ("staging", f"Loading {caps['kontext_unet']} into RTX VRAM", 28),
-                    "3": ("staging", "Encoding Kontext prompt (T5-FP8 on CPU)", 35),
-                    "7": ("staging", "Encoding pre-processed photo into 3D reference latent", 40),
-                    "13": ("sampling", f"Relighting product & scene ({mode_label})", 44),
-                    "14": ("sampling", "Decoding pristine studio image from Flux VAE", 88),
+                    "1": ("staging", "Loading studio lighting model...", 28),
+                    "3": ("staging", "Applying scene direction...", 35),
+                    "7": ("staging", "Analyzing product geometry & colors...", 40),
+                    "13": ("sampling", "Relighting product & scene...", 44),
+                    "14": ("sampling", "Finalizing high-resolution image...", 88),
                 },
             )
             await self._emit(
                 progress_cb,
                 stage="compliance",
                 percent=90,
-                label="Encoding final studio photograph",
-                detail="100% FLUX.1-Kontext physically relit output",
+                label="Saving finished studio photo...",
+                detail="",
             )
             with Image.open(io.BytesIO(raw_out)) as im:
                 out_im = im.convert("RGB")
