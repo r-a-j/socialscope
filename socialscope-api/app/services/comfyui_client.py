@@ -266,7 +266,7 @@ class ComfyUIHeadlessClient:
         *,
         progress_cb: ProgressCallback | None = None,
         progress_range: tuple[int, int] = (20, 88),
-        node_labels: dict[str, tuple[str, str]] | None = None,
+        node_labels: dict[str, tuple[str, str, int]] | None = None,
     ) -> bytes:
         client_id = f"socialscope-{uuid.uuid4().hex[:10]}"
         p_start, p_end = progress_range
@@ -305,11 +305,11 @@ class ComfyUIHeadlessClient:
                             if not node_id and target_id:
                                 return
                             if node_labels and node_id in node_labels:
-                                stage_name, stage_label = node_labels[node_id]
+                                stage_name, stage_label, node_pct = node_labels[node_id]
                                 await self._emit(
                                     progress_cb,
                                     stage=stage_name,
-                                    percent=p_start,
+                                    percent=node_pct,
                                     label=stage_label,
                                     detail=f"ComfyUI node #{node_id} on GPU",
                                 )
@@ -493,10 +493,10 @@ class ComfyUIHeadlessClient:
             progress_cb=progress_cb,
             progress_range=(46, 88),
             node_labels={
-                "1": ("staging", f"Loading {active_ckpt} into RTX GPU VRAM"),
-                "8": ("sampling", "Running 8-step RealVisXL Lightning lighting pass"),
-                "9": ("sampling", "Decoding high-res scene from GPU latent space"),
-                "12": ("sampling", "Compositing 100% original product over generated scene"),
+                "1": ("staging", f"Loading {active_ckpt} into RTX GPU VRAM", 44),
+                "8": ("sampling", "Running 8-step RealVisXL Lightning lighting pass", 48),
+                "9": ("sampling", "Decoding high-res scene from GPU latent space", 89),
+                "12": ("sampling", "Compositing 100% original product over generated scene", 91),
             },
         )
         await self._emit(
