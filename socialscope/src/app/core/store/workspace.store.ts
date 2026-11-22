@@ -206,6 +206,10 @@ export const WorkspaceStore = signalStore(
           patchState(store, { selectedMarketplace: mp });
         },
 
+        selectStudioResult(item: StudioGenerateResponse): void {
+          patchState(store, { studioResult: item });
+        },
+
         updateOverlay<K extends keyof CreativeOverlayState>(
           key: K,
           value: CreativeOverlayState[K],

@@ -85,31 +85,63 @@
       </div>
 
       <div class="palette-strip">
-        <div class="swatch-tile">
-          <span class="swatch-tile__box" [style.background]="dna.canvas_color"></span>
+        <label class="swatch-tile swatch-tile--editable" title="Click to edit Obsidian canvas swatch">
+          <span class="swatch-tile__box" [style.background]="dna.canvas_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.canvas_color"
+              (ngModelChange)="updateField('canvas_color', $event)"
+              aria-label="Obsidian Canvas Color"
+            />
+          </span>
           <span class="font-mono">{{ dna.canvas_color }}</span>
-          <span class="swatch-tile__name">Obsidian</span>
-        </div>
+          <span class="swatch-tile__name">Obsidian · Edit</span>
+        </label>
         <div class="swatch-tile">
           <span class="swatch-tile__box" style="background: #1B1917"></span>
           <span class="font-mono">#1B1917</span>
           <span class="swatch-tile__name">Warm Basalt</span>
         </div>
-        <div class="swatch-tile">
-          <span class="swatch-tile__box" [style.background]="dna.light_color"></span>
+        <label class="swatch-tile swatch-tile--editable" title="Click to edit Gallery Paper light swatch">
+          <span class="swatch-tile__box" [style.background]="dna.light_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.light_color"
+              (ngModelChange)="updateField('light_color', $event)"
+              aria-label="Gallery Paper Light Color"
+            />
+          </span>
           <span class="font-mono">{{ dna.light_color }}</span>
-          <span class="swatch-tile__name">Gallery Paper</span>
-        </div>
-        <div class="swatch-tile">
-          <span class="swatch-tile__box" [style.background]="dna.primary_color"></span>
+          <span class="swatch-tile__name">Gallery Paper · Edit</span>
+        </label>
+        <label class="swatch-tile swatch-tile--editable" title="Click to edit primary accent color">
+          <span class="swatch-tile__box" [style.background]="dna.primary_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.primary_color"
+              (ngModelChange)="updateField('primary_color', $event)"
+              aria-label="Primary Brand Accent Color"
+            />
+          </span>
           <span class="font-mono">{{ dna.primary_color }}</span>
-          <span class="swatch-tile__name">Terracotta</span>
-        </div>
-        <div class="swatch-tile">
-          <span class="swatch-tile__box" [style.background]="dna.secondary_color"></span>
+          <span class="swatch-tile__name">Primary · Edit</span>
+        </label>
+        <label class="swatch-tile swatch-tile--editable" title="Click to edit secondary accent color">
+          <span class="swatch-tile__box" [style.background]="dna.secondary_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.secondary_color"
+              (ngModelChange)="updateField('secondary_color', $event)"
+              aria-label="Secondary Brand Accent Color"
+            />
+          </span>
           <span class="font-mono">{{ dna.secondary_color }}</span>
-          <span class="swatch-tile__name">Sandstone</span>
-        </div>
+          <span class="swatch-tile__name">Secondary · Edit</span>
+        </label>
       </div>
     </div>
 

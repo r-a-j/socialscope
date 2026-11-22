@@ -63,7 +63,10 @@
             <button type="button" class="ss-btn ss-btn--primary" (click)="downloadCsv()">
               Export {{ val.display_name }} CSV
             </button>
-            <button type="button" class="ss-btn" (click)="copyApiJson()">
+            <button type="button" class="ss-btn" (click)="exportAllMarketplacesBundle()">
+              Export All 4 Channels Bundle
+            </button>
+            <button type="button" class="ss-btn ss-btn--sm" (click)="copyApiJson()">
               Copy Official API JSON
             </button>
             <button
@@ -97,13 +100,44 @@
                 {{ val.required_filled }} / {{ val.required_total }} Required Fields Populated
               </h2>
             </div>
-            @if (saving()) {
-              <span class="ss-pill ss-pill--accent">Re-scoring 4 channels...</span>
-            }
+
+            <div class="fields-tools">
+              @if (saving()) {
+                <span class="ss-pill ss-pill--accent">Re-scoring 4 channels...</span>
+              }
+              <div class="filter-pills" role="group" aria-label="Filter listing fields">
+                <button
+                  type="button"
+                  class="filter-btn"
+                  [class.is-active]="fieldFilter() === 'all'"
+                  (click)="fieldFilter.set('all')"
+                >
+                  All ({{ val.fields.length }})
+                </button>
+                <button
+                  type="button"
+                  class="filter-btn"
+                  [class.is-active]="fieldFilter() === 'gaps'"
+                  (click)="fieldFilter.set('gaps')"
+                >
+                  Gaps Only ({{ val.missing_required_count + val.needs_review_count }})
+                </button>
+              </div>
+              @if (fillableGapCount() > 0) {
+                <button
+                  type="button"
+                  class="ss-btn ss-btn--primary ss-btn--sm"
+                  [disabled]="saving()"
+                  (click)="applyAllSuggestions()"
+                >
+                  Auto-Fill {{ fillableGapCount() }} Suggested
+                </button>
+              }
+            </div>
           </div>
 
           <div class="field-rows">
-            @for (field of val.fields; track field.key) {
+            @for (field of visibleFields(); track field.key) {
               <div
                 class="field-row"
                 [class.field-row--missing]="field.status === 'missing_required'"
@@ -165,6 +199,11 @@
                     }
                   </div>
                 }
+              </div>
+            } @empty {
+              <div class="all-clear">
+                <span class="ss-pill ss-pill--verified">All Gaps Resolved</span>
+                <p>Every required and review attribute for {{ val.display_name }} is verified and ready to export.</p>
               </div>
             }
           </div>

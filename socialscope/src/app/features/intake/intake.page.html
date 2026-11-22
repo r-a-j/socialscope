@@ -48,7 +48,14 @@
 
       <div class="drop-grid">
         <!-- Product Dropzone -->
-        <label class="dropzone" [class.dropzone--filled]="!!workspace.sourceImageDataUrl()">
+        <label
+          class="dropzone"
+          [class.dropzone--filled]="!!workspace.sourceImageDataUrl()"
+          [class.dropzone--dragging]="dragTarget() === 'product'"
+          (dragover)="onDragOver($event, 'product')"
+          (dragleave)="onDragLeave($event)"
+          (drop)="onFileDrop($event, 'product')"
+        >
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -67,14 +74,21 @@
             <div class="dropzone__empty">
               <span class="dropzone__badge">Required</span>
               <strong class="dropzone__label">1. Product Photo</strong>
-              <span class="dropzone__hint">Click or tap to upload a smartphone or studio shot</span>
+              <span class="dropzone__hint">Drag &amp; drop or tap to upload a smartphone or studio shot</span>
             </div>
           }
         </label>
 
         <!-- Reference Ad Style Dropzone -->
         <div class="dropzone-wrap">
-          <label class="dropzone" [class.dropzone--filled]="!!workspace.styleRefDataUrl()">
+          <label
+            class="dropzone"
+            [class.dropzone--filled]="!!workspace.styleRefDataUrl()"
+            [class.dropzone--dragging]="dragTarget() === 'style'"
+            (dragover)="onDragOver($event, 'style')"
+            (dragleave)="onDragLeave($event)"
+            (drop)="onFileDrop($event, 'style')"
+          >
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"

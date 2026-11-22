@@ -126,6 +126,110 @@
   }
 }
 
+.compare-badge {
+  position: absolute;
+  top: 0.85rem;
+  left: 0.85rem;
+  z-index: 6;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(15, 14, 13, 0.82);
+  border: 1px solid rgba(216, 195, 165, 0.45);
+  color: #faf7f2;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.filmstrip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+
+  &__list {
+    display: flex;
+    gap: 0.55rem;
+    overflow-x: auto;
+    padding-bottom: 0.2rem;
+  }
+
+  &__thumb {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid var(--ss-border);
+    background: var(--ss-surface-elevated);
+    cursor: pointer;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    &.is-active {
+      border-color: var(--ss-accent);
+      box-shadow: 0 0 0 2px var(--ss-accent-soft);
+    }
+  }
+
+  &__tag {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0.1rem 0.2rem;
+    background: rgba(15, 14, 13, 0.78);
+    color: #faf7f2;
+    font-size: 0.54rem;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+
+  &__label {
+    font-size: 0.68rem;
+    color: var(--ss-ink-muted);
+    margin-right: 0.15rem;
+  }
+}
+
+.preset-chip {
+  padding: 0.3rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid var(--ss-border);
+  background: var(--ss-surface-elevated);
+  color: var(--ss-ink-secondary);
+  font-family: var(--ss-font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    border-color: var(--ss-accent-border);
+    color: var(--ss-ink);
+  }
+
+  &.is-active {
+    border-color: var(--ss-accent);
+    background: var(--ss-accent-soft);
+    color: var(--ss-accent);
+  }
+}
+
 .render-hud {
   position: absolute;
   inset: 0;

@@ -35,9 +35,54 @@ export class StudioPage {
   readonly customPrompt = signal('');
   readonly generating = signal(false);
   readonly elapsedSeconds = signal(0);
+  readonly comparingOriginal = signal(false);
   readonly errorText = signal<string | null>(null);
   readonly exportStatus = signal<string>('');
   private elapsedTimer: ReturnType<typeof setInterval> | null = null;
+
+  readonly artPresets: { label: string; mode: StudioWorkflowMode; prompt: string }[] = [
+    {
+      label: 'Travertine Plinth',
+      mode: 'lifestyle_studio',
+      prompt:
+        'Set on a honed warm travertine stone plinth with crisp morning architectural side-lighting, soft long shadow, shallow medium-format depth of field, warm basalt backdrop',
+    },
+    {
+      label: 'Gallery Daylight',
+      mode: 'lifestyle_studio',
+      prompt:
+        'Natural golden-hour sunlight casting soft window shadows across pale sandstone steps, airy warm gallery paper backdrop, generous upper negative space',
+    },
+    {
+      label: 'Obsidian Mirror',
+      mode: 'lifestyle_studio',
+      prompt:
+        'Dark obsidian matte acrylic podium with subtle surface reflection, precision overhead softbox lighting, crisp rim highlights, luxury lookbook campaign feel',
+    },
+    {
+      label: 'Brushed Concrete',
+      mode: 'lifestyle_studio',
+      prompt:
+        'Shot on a raw brushed concrete pedestal with dramatic directional rim light, moody warm charcoal studio backdrop, sharp commercial campaign aesthetic',
+    },
+    {
+      label: 'Botanical Sandstone',
+      mode: 'lifestyle_studio',
+      prompt:
+        'Warm sandstone surface with subtle eucalyptus leaf shadows cast across a plaster wall, soft afternoon Mediterranean sunbeam, organic editorial craft mood',
+    },
+  ];
+
+  readonly displayedImage = computed(() => {
+    if (this.comparingOriginal() && this.workspace.sourceImageDataUrl()) {
+      return this.workspace.sourceImageDataUrl();
+    }
+    return this.workspace.activeHeroImage();
+  });
+
+  readonly canCompareOriginal = computed(
+    () => Boolean(this.workspace.studioResult() && this.workspace.sourceImageDataUrl()),
+  );
 
   readonly workflows: { id: StudioWorkflowMode; label: string; hint: string }[] = [
     { id: 'amazon_white_hero', label: 'Amazon White Hero', hint: '#FFFFFF + >=85% fill check' },
@@ -114,6 +159,23 @@ export class StudioPage {
     this.workspace.updateOverlay(key, value);
   }
 
+  applyPreset(preset: { label: string; mode: StudioWorkflowMode; prompt: string }): void {
+    if (this.mode() === 'amazon_white_hero') {
+      this.mode.set(preset.mode);
+    }
+    this.customPrompt.set(preset.prompt);
+    this.exportStatus.set(`Applied "${preset.label}" art direction preset.`);
+  }
+
+  toggleCompareOriginal(): void {
+    this.comparingOriginal.set(!this.comparingOriginal());
+  }
+
+  selectGalleryShot(item: import('../../core/models/studio.models').StudioGenerateResponse): void {
+    this.comparingOriginal.set(false);
+    this.workspace.selectStudioResult(item);
+  }
+
   fixDesign(): void {
     this.workspace.fixCreativeDesign();
     this.exportStatus.set('Aligned layers to Social Scope Brand Book guidelines.');
@@ -124,6 +186,7 @@ export class StudioPage {
       this.errorText.set('Load a product photo or demo post from Intake first.');
       return;
     }
+    this.comparingOriginal.set(false);
     this.generating.set(true);
     this.errorText.set(null);
     this.exportStatus.set('');
@@ -180,6 +243,52 @@ export class StudioPage {
       grad.addColorStop(1, isTop ? 'rgba(15,14,13,0)' : 'rgba(15,14,13,0.84)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (ov.showLogo) {
+        const brandLabel = this.brand.dna().brand_name || 'Social Scope Studio';
+        const iconSize = Math.round(canvas.width * 0.044);
+        const fontSize = Math.round(canvas.width * 0.022);
+        ctx.font = `600 ${fontSize}px "DM Sans", sans-serif`;
+        const labelW = ctx.measureText(brandLabel).width;
+        const pillH = iconSize + Math.round(canvas.width * 0.018);
+        const pillW = iconSize + labelW + Math.round(canvas.width * 0.048);
+        const pillX = pad;
+        const pillY = isTop ? canvas.height - pad - pillH : pad;
+
+        ctx.fillStyle = 'rgba(15, 14, 13, 0.72)';
+        ctx.strokeStyle = 'rgba(216, 195, 165, 0.38)';
+        ctx.lineWidth = Math.max(1, Math.round(canvas.width * 0.0018));
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+        ctx.fill();
+        ctx.stroke();
+
+        try {
+          const logoImg = new Image();
+          logoImg.src = 'assets/icon/icon.png';
+          await new Promise<void>((res, rej) => {
+            logoImg.onload = () => res();
+            logoImg.onerror = () => rej(new Error('Logo load failed'));
+          });
+          const ix = pillX + Math.round((pillH - iconSize) / 2);
+          const iy = pillY + Math.round((pillH - iconSize) / 2);
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(ix, iy, iconSize, iconSize, Math.round(iconSize * 0.26));
+          ctx.clip();
+          ctx.drawImage(logoImg, ix, iy, iconSize, iconSize);
+          ctx.restore();
+        } catch {
+          // Proceed with brand text pill even if icon image is unavailable
+        }
+
+        ctx.fillStyle = '#FAF7F2';
+        ctx.fillText(
+          brandLabel,
+          pillX + iconSize + Math.round(canvas.width * 0.024),
+          pillY + pillH * 0.62,
+        );
+      }
 
       let y = isTop ? pad + 56 : canvas.height - pad - (ov.showCta ? 110 : 40);
       if (ov.showHeader && ov.headerText.trim()) {

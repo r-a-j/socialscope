@@ -31,6 +31,7 @@ export class IntakePage {
   readonly styleScan = signal<SafetyScanResult | null>(null);
   readonly productMeta = signal<string>('');
   readonly styleMeta = signal<string>('');
+  readonly dragTarget = signal<'product' | 'style' | null>(null);
   private busyTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -66,6 +67,48 @@ export class IntakePage {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    await this.processProductFile(file);
+  }
+
+  async onStyleSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    await this.processStyleFile(file);
+  }
+
+  onDragOver(event: DragEvent, target: 'product' | 'style'): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.dragTarget() !== target) {
+      this.dragTarget.set(target);
+    }
+  }
+
+  onDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    this.dragTarget.set(null);
+  }
+
+  async onFileDrop(event: DragEvent, target: 'product' | 'style'): Promise<void> {
+    event.preventDefault();
+    event.stopPropagation();
+    this.dragTarget.set(null);
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      this.errorBanner.set('Please drop a JPEG, PNG, or WebP image file.');
+      return;
+    }
+    if (target === 'product') {
+      await this.processProductFile(file);
+    } else {
+      await this.processStyleFile(file);
+    }
+  }
+
+  private async processProductFile(file: File): Promise<void> {
     this.errorBanner.set(null);
 
     const scan = await this.safety.screenBlob(file);
@@ -83,11 +126,7 @@ export class IntakePage {
     this.productMeta.set(`${norm.width}x${norm.height} · ${(norm.bytes / 1024).toFixed(0)} KB`);
   }
 
-  async onStyleSelected(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
+  private async processStyleFile(file: File): Promise<void> {
     this.errorBanner.set(null);
 
     const scan = await this.safety.screenBlob(file);

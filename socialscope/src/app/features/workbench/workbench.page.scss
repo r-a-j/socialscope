@@ -196,6 +196,57 @@
   gap: 0.75rem;
 }
 
+.fields-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.filter-pills {
+  display: inline-flex;
+  padding: 0.2rem;
+  border-radius: 10px;
+  background: var(--ss-surface-elevated);
+  border: 1px solid var(--ss-border);
+  gap: 0.2rem;
+}
+
+.filter-btn {
+  padding: 0.34rem 0.7rem;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--ss-ink-secondary);
+  font-family: var(--ss-font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &.is-active {
+    background: var(--ss-accent-soft);
+    color: var(--ss-accent);
+  }
+}
+
+.all-clear {
+  padding: 1.5rem 1rem;
+  border-radius: 14px;
+  border: 1px solid var(--ss-verified-border);
+  background: var(--ss-verified-bg);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+
+  p {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--ss-ink-secondary);
+  }
+}
+
 .fields-title {
   margin: 0.2rem 0 0;
   font-size: 1.35rem;

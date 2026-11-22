@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 from app.models.listing import StudioWorkflowMode
 
@@ -130,7 +130,7 @@ def _stage_editorial_rgba_canvas(
     height: int,
     *,
     aspect_ratio: str,
-) -> bytes:
+) -> tuple[bytes, Image.Image, tuple[int, int]]:
     """Place the neural cutout at balanced editorial proportions with alpha=0 studio background."""
     # Neutral warm-stone RGB under alpha=0 avoids harsh black/white boundary bleeding in VAE
     staged = Image.new("RGBA", (width, height), (168, 160, 150, 0))
@@ -151,6 +151,90 @@ def _stage_editorial_rgba_canvas(
 
     buf = io.BytesIO()
     staged.save(buf, format="PNG")
+    return buf.getvalue(), prod, (x, y)
+
+
+def _harmonize_and_ground_product(
+    scene_bytes: bytes,
+    prod_rgba: Image.Image,
+    placement: tuple[int, int],
+) -> bytes:
+    """Apply realistic contour contact shadow + subtle scene ambient light harmony onto final render."""
+    scene = Image.open(io.BytesIO(scene_bytes)).convert("RGBA")
+    w, h = scene.size
+    px, py = placement
+    pw, ph = prod_rgba.size
+
+    # 1. Sample average scene lighting color (clamped gentle so white products stay clean)
+    sample = scene.convert("RGB").resize((32, 32), Image.Resampling.BILINEAR)
+    mean_r, mean_g, mean_b = ImageStat.Stat(sample).mean
+    tint_rgb = (
+        max(185, min(255, round(mean_r * 0.6 + 102))),
+        max(185, min(255, round(mean_g * 0.6 + 102))),
+        max(185, min(255, round(mean_b * 0.6 + 102))),
+    )
+    shadow_rgb = (
+        max(8, min(32, round(mean_r * 0.14))),
+        max(7, min(28, round(mean_g * 0.13))),
+        max(6, min(26, round(mean_b * 0.12))),
+    )
+
+    # 2. Gentle ambient tint (11%) + subtle underside contact darkening (bottom 6% of product)
+    prod_rgb = prod_rgba.convert("RGB")
+    prod_alpha = prod_rgba.getchannel("A")
+    tint_img = Image.new("RGB", (pw, ph), tint_rgb)
+    tinted = ImageChops.multiply(prod_rgb, tint_img)
+    harmonized_rgb = Image.blend(prod_rgb, tinted, alpha=0.14)
+
+    # Subtle bottom contact occlusion gradient on the lowest 6% of the product
+    occ_strip_h = max(4, round(ph * 0.06))
+    occ_mask = Image.new("L", (pw, ph), 255)
+    occ_draw = ImageDraw.Draw(occ_mask)
+    for dy in range(occ_strip_h):
+        ratio = dy / max(1, occ_strip_h - 1)
+        val = round(255 - ratio * 26)  # ~10% natural darkening right along sole contact edge
+        occ_draw.line([(0, ph - occ_strip_h + dy), (pw, ph - occ_strip_h + dy)], fill=val)
+    harmonized_rgb = ImageChops.multiply(harmonized_rgb, occ_mask.convert("RGB"))
+
+    # Anti-alias outer edge gently so cutout integrates seamlessly into scene lighting
+    soft_alpha = prod_alpha.filter(ImageFilter.GaussianBlur(radius=0.6))
+    final_prod = Image.merge("RGBA", (*harmonized_rgb.split(), soft_alpha))
+
+    # 3. Contour-matched two-layer contact shadow directly under product base
+    base_slice_h = max(8, round(ph * 0.22))
+    base_alpha = prod_alpha.crop((0, ph - base_slice_h, pw, ph))
+    tight_h = max(6, round(base_slice_h * 0.22))
+    soft_h = max(12, round(base_slice_h * 0.42))
+
+    # Tight dark ambient-occlusion contact crease
+    tight_mask = base_alpha.resize((pw, tight_h), Image.Resampling.BILINEAR)
+    tight_mask = tight_mask.point(lambda p: min(255, round(p * 0.56)))
+    tight_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    tight_fill = Image.new("RGBA", (pw, tight_h), (*shadow_rgb, 255))
+    tight_fill.putalpha(tight_mask)
+    tight_y = min(h - tight_h - 1, py + ph - round(tight_h * 0.45))
+    tight_layer.alpha_composite(tight_fill, dest=(px + 1, tight_y))
+    tight_layer = tight_layer.filter(ImageFilter.GaussianBlur(radius=4.5))
+
+    # Broad soft directional shadow on plinth
+    soft_w = round(pw * 1.04)
+    soft_mask = base_alpha.resize((soft_w, soft_h), Image.Resampling.BILINEAR)
+    soft_mask = soft_mask.point(lambda p: min(255, round(p * 0.28)))
+    soft_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    soft_fill = Image.new("RGBA", (soft_w, soft_h), (*shadow_rgb, 255))
+    soft_fill.putalpha(soft_mask)
+    soft_x = max(0, min(w - soft_w, px + 8))
+    soft_y = min(h - soft_h - 1, py + ph - round(soft_h * 0.25))
+    soft_layer.alpha_composite(soft_fill, dest=(soft_x, soft_y))
+    soft_layer = soft_layer.filter(ImageFilter.GaussianBlur(radius=18))
+
+    # 4. Composite grounded shadows under the harmonized high-res product
+    composed = Image.alpha_composite(scene, soft_layer)
+    composed = Image.alpha_composite(composed, tight_layer)
+    composed.alpha_composite(final_prod, dest=(px, py))
+
+    buf = io.BytesIO()
+    composed.convert("RGB").save(buf, format="WEBP", quality=93, method=6)
     return buf.getvalue()
 
 
@@ -473,7 +557,7 @@ class ComfyUIHeadlessClient:
             label=f"Framing {width}x{height} editorial canvas & locking product pixels",
             detail=f"Checkpoint: {active_ckpt}",
         )
-        staged_rgba_bytes = _stage_editorial_rgba_canvas(
+        staged_rgba_bytes, prod_rgba_resized, placement_xy = _stage_editorial_rgba_canvas(
             cutout_rgba, width, height, aspect_ratio=aspect_ratio
         )
         staged_name = await self.upload_image(staged_rgba_bytes, f"ss_staged_{run_id}.png", "image/png")
@@ -502,11 +586,9 @@ class ComfyUIHeadlessClient:
         await self._emit(
             progress_cb,
             stage="compliance",
-            percent=92,
-            label="Encoding studio WebP & running marketplace checks",
-            detail="Verifying dimensions, purity & fill ratio",
+            percent=93,
+            label="Grounding contact shadow & harmonizing studio light",
+            detail="Blending ambient color temperature & encoding WebP",
         )
-        with Image.open(io.BytesIO(raw_out)) as im:
-            buf = io.BytesIO()
-            im.convert("RGB").save(buf, format="WEBP", quality=92, method=6)
-            return buf.getvalue(), template_name
+        grounded_webp = _harmonize_and_ground_product(raw_out, prod_rgba_resized, placement_xy)
+        return grounded_webp, template_name
