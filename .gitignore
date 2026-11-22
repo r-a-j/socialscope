@@ -43,6 +43,7 @@ frontend/
 *.sqlite
 *.sqlite3
 *.log
+docs/portfolio/local-exports/
 
 # IDE / OS
 .DS_Store

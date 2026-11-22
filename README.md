@@ -2,23 +2,30 @@
 
 **Snap once. Sell everywhere.**
 
-Social Scope v2 is a private cross-platform AI commerce studio (Web, Android via Capacitor 8, and future iOS) that converts official Instagram Business posts and product photographs into schema-validated listings across **Amazon SP-API**, **Shopify**, **eBay**, and **Etsy**, paired with a **Brand DNA** layered creative studio and an on-device **MobileNetV2 ONNX** safety shield.
+![Social Scope eBay Seller Workflow — Before & After](docs/portfolio/socialscope-showcase.webp)
+
+Social Scope v2 turns a casual smartphone product photo into a pure-white marketplace catalog hero, editorial campaign ad creatives, and publish-ready listings across **Amazon**, **Shopify**, **eBay**, and **Etsy**.
+
+## Highlights
+
+- **Local-First Product & Photo Library (`socialscopedb_v3`):** Relational RxDB 17 + Dexie IndexedDB collections (`products`, `studio_assets`, `settings`) store every product, generated studio shot, ad layout, and channel score per item with reload continuity.
+- **Pristine 3D Multimodal Studio:** Pre-processing (EXIF fix, Lanczos resize, gentle decal sharpening) + surgical FLUX.1-Kontext prompt compilation + native 18-step **FLUX.1-Kontext-dev GGUF** relighting on local 8 GB RTX GPUs (`DualCLIPLoader` T5-FP8 on CPU) + automated Vision QA with 1x self-healing retry.
+- **Zero-Downtime Hybrid Router:** Uses local RTX GPU in development (`$0`), auto-switches to cloud Gemini (`gemini-3.1-flash-image`) on Vercel production, and streams real-time progress via SSE.
+- **4-Marketplace Readiness & Export:** Real field validation for Amazon, Shopify, eBay (80-char titles & Item Specifics), and Etsy (13-tag / 20-char rules) with one-click suggested fills, seller CSV export, and 4-channel JSON bundles.
+- **Privacy-First Pre-Flight Safety:** Silent on-device MobileNetV2 ONNX screening in an isolated Web Worker before images upload.
 
 ## Architecture
 
 - **`socialscope/`** (Angular 22.3 + Ionic 9 + Capacitor 8.6 + NgRx SignalStore 22 + RxDB 17 + Dexie 4.4 + `onnxruntime-web 1.31`):
-  - Reactive local-first persistence via **RxDB 17** (`getRxStorageDexie` + AJV schema validation in dev + pure-JS SHA-256 fallback for Capacitor Wi-Fi live reload) and reactive state management via **NgRx SignalStore (`BrandStore`, `WorkspaceStore`)**.
-  - Brand Book design system (`Playfair Display`, `DM Sans`, `JetBrains Mono`, Gallery Terracotta `#D97757`, Sandstone `#D8C3A5`, Obsidian `#0F0E0D`, Basalt `#1B1917`, Gallery Paper `#FAF7F2`).
-  - Dedicated Web Worker (`image-safety.worker.ts`) running `nsfwjs.onnx` locally before any image leaves the device.
-  - Client-side Canvas normalizer keeping uploads cleanly under Vercel's 4.5 MB serverless cap.
-  - Scoped Node 22 LTS runtime (`useNodeVersion: 22.23.5` in `pnpm-workspace.yaml`) so Angular 22.3 builds cleanly without altering system Node versions.
+  - Reactive local-first persistence (`products`, `studio_assets`, `settings`) and signal state management (`BrandStore`, `WorkspaceStore`).
+  - Guided 3-step seller flow (`1. Products -> 2. Studio Photos -> 3. Listings`) with a sticky product switcher bar and Brand & Settings page.
+  - Scoped Node 22 LTS runtime (`useNodeVersion: 22.23.5` in `pnpm-workspace.yaml`).
 - **`socialscope-api/`** (Vercel Python 3.13 FastAPI BFF):
-  - Multi-marketplace schema validation and HITL gap resolver (`amazon`, `shopify`, `ebay`, `etsy`).
-  - Official `google-genai` SDK (`gemini-3.5-flash-lite` -> `gemini-3.1-flash-lite` multimodal extraction waterfall + `gemini-3.1-flash-image` Nano Banana 2 cloud studio cascade).
-  - Hybrid Visual Studio auto-router with real-time SSE progress streaming (`POST /api/studio/generate/stream`): uses local RTX 3070 Headless ComfyUI first in local dev (`$0`), auto-switches to Gemini Nano Banana 2 on Vercel production, and falls back gracefully to deterministic Pillow processing.
-  - Official Meta Instagram Graph API Business sync + constant-time HMAC-SHA256 webhook verification.
-  - Headless ComfyUI API client with product-preserving `RMBG-2.0` + `RealVisXL_V5.0_Lightning_fp16` 8 GB VRAM API workflows.
-- **`comfy-worker/`**: Local RTX 3070 headless launcher (`start_local_comfyui.ps1`) & scale-to-zero Modal GPU deployment scripts.
+  - Multi-marketplace validators (`amazon`, `shopify`, `ebay`, `etsy`).
+  - Official `google-genai` SDK (`gemini-3.5-flash-lite` extraction, prompt compilation & Vision QA; `gemini-3.1-flash-image` cloud rendering).
+  - Headless ComfyUI API client with FLUX.1-Kontext-dev GGUF and `RMBG-2.0` + `RealVisXL` workflows.
+  - Official Meta Instagram Graph API Business sync with HMAC-SHA256 webhook verification.
+- **`comfy-worker/`**: Local RTX 3070 headless launcher (`start_local_comfyui.ps1`) and scale-to-zero Modal GPU deployment scripts.
 
 ## Local Development
 
