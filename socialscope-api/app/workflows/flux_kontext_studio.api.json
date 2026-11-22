@@ -37,11 +37,12 @@
     }
   },
   "3": {
-    "class_type": "DualCLIPLoaderGGUF",
+    "class_type": "DualCLIPLoader",
     "inputs": {
       "clip_name1": "__T5_CLIP__",
       "clip_name2": "__CLIP_L__",
-      "type": "flux"
+      "type": "flux",
+      "device": "cpu"
     }
   },
   "4": {

@@ -310,7 +310,7 @@ class ComfyUIHeadlessClient:
                 ckpts, unets, clips, vaes, loras = await asyncio.gather(
                     _options("CheckpointLoaderSimple", "ckpt_name"),
                     _options("UnetLoaderGGUF", "unet_name"),
-                    _options("DualCLIPLoaderGGUF", "clip_name1"),
+                    _options("DualCLIPLoader", "clip_name1"),
                     _options("VAELoader", "vae_name"),
                     _options("LoraLoaderModelOnly", "lora_name"),
                 )

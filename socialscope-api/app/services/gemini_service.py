@@ -212,7 +212,7 @@ async def extract_product_with_gemini(
         '  "ad_subtext": "crisp 4 to 8 word editorial campaign subtitle (NOT just a single raw material word)",\n'
         '  "ad_cta": "2 to 3 word call-to-action button label",\n'
         '  "scene_presets": [\n'
-        '    {"label": "Short 2-3 word scene title", "prompt": "Physically scale-accurate photography direction for THIS exact object (NEVER put a bike or large floor item on a tiny tabletop plinth; describe real floor/ground plane, matching light direction, shadows, and clean negative space)"}\n'
+        '    {"label": "Short 2-3 word scene title", "prompt": "Describe ONLY the physically scale-accurate empty environment, floor/surface material, lighting angle, shadows, and clean backdrop for THIS object scale (e.g. sunlit forest gravel trail, architectural concrete showroom floor, honed travertine plinth). Do NOT describe the product itself inside the scene prompt."}\n'
         '  ],\n'
         '  "field_confidence": {"title": 0.95, "brand": 0.9, "material": 0.85, "color": 0.9, "dimensions_cm": 0.0, "weight_grams": 0.0, "price": 0.0, "sku": 0.0}\n'
         "}"
