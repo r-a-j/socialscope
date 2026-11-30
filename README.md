@@ -2,12 +2,12 @@
 
 #### [Documentation](https://precious-jalebi-a6ee2b.netlify.app/)
 
-### 📌 Objective
+### Objective
 **Social Scope** is designed to help influencers and small businesses easily transform their social media posts into detailed, structured, platform-compliant e-commerce product listings. By automating the extraction of product information from social media content, Social Scope reduces manual work, allowing users to create listings faster and with greater accuracy.
 
 ---
 
-### 🚀 Implementation
+### Implementation
 
 **Step 1: Extracting Social Media Content**  
 - Uses **social media APIs** (e.g., Instagram Graph API) to pull data from posts, including captions, images, hashtags, and engagement metrics.
@@ -37,7 +37,7 @@
 
 ---
 
-### 📈 Applications
+### Applications
 
 - **Influencers and Content Creators**: Quickly turn social media posts into e-commerce listings to monetize social presence.
 - **Small Businesses and Startups**: Expedite setting up an online store by repurposing social media content.
@@ -45,13 +45,13 @@
 
 ---
 
-### ✅ Final Result
+### Final Result
 
 Social Scope will offer a streamlined tool for converting social media content into ready-to-publish e-commerce listings. Users will be able to automatically pull information, validate it, and format it to meet e-commerce standards, freeing up time to focus on audience engagement rather than tedious listing creation.
 
 ---
 
-### 🌟 Future Plans
+### Future Plans
 
 **1. More E-commerce Platform Support**  
    Integrate with additional platforms like **Shopify, eBay, and Etsy**, giving users more publishing options.
@@ -63,7 +63,7 @@ Social Scope aims to be the go-to tool for social media-driven e-commerce, makin
 
 --- 
 
-### 📝 Feedback and Suggestions
+### Feedback and Suggestions
 
 We'd love to hear your feedback! Feel free to open an issue or reach out with suggestions for improvements.
 
