@@ -1,0 +1,534 @@
+<section class="studio">
+  <header class="studio__bar">
+    <div>
+      <h1 class="studio__title">Product Studio</h1>
+    </div>
+
+    <div class="studio__controls">
+      <div class="seg-group" role="tablist" aria-label="Choose photo style">
+        @for (wf of workflows; track wf.id) {
+          <button
+            type="button"
+            class="seg-btn"
+            [class.is-active]="mode() === wf.id"
+            (click)="mode.set(wf.id)"
+          >
+            {{ wf.label }}
+          </button>
+        }
+      </div>
+    </div>
+  </header>
+
+  @if (errorText(); as err) {
+    <div class="studio-alert">{{ err }}</div>
+  }
+
+  <div class="studio__workspace">
+    <!-- Left/Center: Live Preview Canvas + Saved Shots + Prompt Controls -->
+    <div class="ss-card canvas-card">
+      <div class="canvas-card__top">
+        <div class="canvas-card__left-tools">
+          <div class="ratio-pills" role="group" aria-label="Aspect ratio">
+            @for (r of ['1:1', '4:5', '9:16']; track r) {
+              <button
+                type="button"
+                class="ratio-btn"
+                [class.is-active]="aspectRatio() === r"
+                (click)="aspectRatio.set($any(r))"
+              >
+                {{ r }}
+              </button>
+            }
+          </div>
+
+          <div class="quality-pills" role="group" aria-label="Image quality">
+            <button
+              type="button"
+              class="ratio-btn"
+              [class.is-active]="quality() === 'pristine'"
+              (click)="quality.set('pristine')"
+            >
+              High Quality
+            </button>
+            <button
+              type="button"
+              class="ratio-btn"
+              [class.is-active]="quality() === 'fast'"
+              (click)="quality.set('fast')"
+            >
+              Quick Preview
+            </button>
+          </div>
+        </div>
+
+        <div class="canvas-card__status">
+          @if (canCompareOriginal()) {
+            <button
+              type="button"
+              class="ratio-btn"
+              [class.is-active]="comparingOriginal()"
+              (click)="toggleCompareOriginal()"
+            >
+              {{ comparingOriginal() ? 'Showing Original' : 'Compare Original' }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="canvas-stage">
+        @if (displayedImage(); as imgSrc) {
+          @let ov = workspace.creativeOverlay();
+          <div
+            class="creative-card-shell"
+            [class.creative-card-shell--45]="aspectRatio() === '4:5'"
+            [class.creative-card-shell--916]="aspectRatio() === '9:16'"
+          >
+            <div
+              class="creative-frame"
+              [class.creative-frame--45]="aspectRatio() === '4:5'"
+              [class.creative-frame--916]="aspectRatio() === '9:16'"
+              [class.creative-frame--split]="showCreativeLayers() && !comparingOriginal() && ov.layout === 'card'"
+            >
+              <img [src]="imgSrc" alt="Studio preview" class="creative-frame__img" />
+
+              @if (comparingOriginal()) {
+                <span class="compare-badge">Original Photo</span>
+              }
+
+              @if (showCreativeLayers() && !comparingOriginal() && ov.layout === 'card' && ov.showLogo) {
+                <div class="creative-logo creative-logo--pinned">
+                  <img src="assets/icon/icon.png" alt="" class="creative-logo__img" />
+                  <span>{{ brand.dna().brand_name }}</span>
+                </div>
+              }
+
+              @if (showCreativeLayers() && !comparingOriginal() && ov.layout !== 'card') {
+                <div
+                  class="creative-overlay"
+                  [class.creative-overlay--top]="ov.layout === 'top'"
+                >
+                  @if (ov.showLogo) {
+                    <div class="creative-logo">
+                      <img src="assets/icon/icon.png" alt="" class="creative-logo__img" />
+                      <span>{{ brand.dna().brand_name }}</span>
+                    </div>
+                  }
+                  <div class="creative-copy">
+                    @if (ov.showHeader && ov.headerText) {
+                      <div
+                        class="creative-copy__head"
+                        [style.font-family]="ov.fontFamily"
+                        [style.color]="ov.textColor"
+                      >
+                        {{ ov.headerText }}
+                      </div>
+                    }
+                    @if (ov.showSubtext && ov.subtext) {
+                      <div class="creative-copy__sub">{{ ov.subtext }}</div>
+                    }
+                    @if (ov.showCta && ov.ctaText) {
+                      <span class="creative-cta" [style.background]="ov.accentColor">
+                        {{ ov.ctaText }}
+                      </span>
+                    }
+                  </div>
+                </div>
+              }
+
+              <!-- Clean Progress Overlay -->
+              @if (generating() && workspace.studioProgress(); as prog) {
+                <div class="render-hud" role="status" aria-live="polite">
+                  <div class="render-hud__card">
+                    <div class="render-hud__top">
+                      <span class="ss-pill ss-pill--accent">Creating Photo</span>
+                      <span class="render-hud__clock font-mono">
+                        {{ prog.percent }}% · {{ elapsedSeconds().toFixed(0) }}s
+                      </span>
+                    </div>
+
+                    <strong class="render-hud__label">{{ prog.label }}</strong>
+                    @if (prog.detail) {
+                      <span class="render-hud__detail">{{ prog.detail }}</span>
+                    }
+
+                    <div class="render-hud__bar">
+                      <div class="render-hud__fill" [style.width.%]="prog.percent"></div>
+                    </div>
+
+                    <div class="render-hud__steps">
+                      @for (st of pipelineSteps; track st.key; let i = $index) {
+                        <span
+                          class="step-chip"
+                          [class.is-done]="i < stageIndex()"
+                          [class.is-active]="i === stageIndex()"
+                        >
+                          {{ st.label }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Split Card Copy Band -->
+            @if (showCreativeLayers() && !comparingOriginal() && ov.layout === 'card') {
+              <div
+                class="split-band"
+                [style.background]="brand.dna().canvas_color"
+                [style.border-top-color]="ov.accentColor"
+              >
+                <div class="split-band__copy">
+                  @if (ov.showHeader && ov.headerText) {
+                    <div
+                      class="split-band__head"
+                      [style.font-family]="ov.fontFamily"
+                      [style.color]="ov.textColor"
+                    >
+                      {{ ov.headerText }}
+                    </div>
+                  }
+                  @if (ov.showSubtext && ov.subtext) {
+                    <div class="split-band__sub">{{ ov.subtext }}</div>
+                  }
+                </div>
+                @if (ov.showCta && ov.ctaText) {
+                  <span class="creative-cta" [style.background]="ov.accentColor">
+                    {{ ov.ctaText }}
+                  </span>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="empty-canvas">
+            <h2 class="empty-canvas__title">No product selected</h2>
+            <p class="empty-canvas__sub">
+              Add a new product or choose one from your library to create studio photos.
+            </p>
+            <a routerLink="/products" class="ss-btn ss-btn--primary">Go to Products</a>
+          </div>
+        }
+      </div>
+
+      <div class="canvas-card__footer">
+        <!-- Product-Scoped Saved Photos Filmstrip -->
+        @if (workspace.sourceImageDataUrl()) {
+          <div class="filmstrip" aria-label="Saved photos for this product">
+            <span class="filmstrip__title">
+              Saved Photos ({{ workspace.productAssets().length + 1 }})
+            </span>
+            <div class="filmstrip__list">
+              <button
+                type="button"
+                class="filmstrip__thumb"
+                [class.is-active]="!workspace.activeAssetId() && !comparingOriginal()"
+                (click)="selectSavedShot(null)"
+                title="Use original uploaded photo"
+              >
+                <img [src]="workspace.sourceImageDataUrl()" alt="Original photo" />
+                <span class="filmstrip__tag">Original</span>
+              </button>
+
+              @for (shot of workspace.productAssets(); track shot.id) {
+                <div
+                  class="filmstrip__thumb"
+                  [class.is-active]="workspace.activeAssetId() === shot.id && !comparingOriginal()"
+                  (click)="selectSavedShot(shot)"
+                  role="button"
+                  tabindex="0"
+                  (keydown.enter)="selectSavedShot(shot)"
+                  title="Select as main product photo"
+                >
+                  <img [src]="shot.image_data_url" alt="Saved studio photo" />
+                  <span class="filmstrip__tag">{{ modeLabel(shot.mode) }}</span>
+                  <button
+                    type="button"
+                    class="filmstrip__del"
+                    aria-label="Delete saved photo"
+                    (click)="deleteSavedShot($event, shot.id)"
+                  >
+                    ×
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Optional Inline Reference Photo Picker when Match Ad Style is active -->
+        @if (mode() === 'ad_style_transfer') {
+          <div class="style-ref-bar">
+            @if (workspace.styleRefDataUrl(); as refUrl) {
+              <img [src]="refUrl" alt="Reference style" class="style-ref-bar__img" />
+              <span class="style-ref-bar__text">Matching lighting &amp; mood from your reference photo.</span>
+              <button type="button" class="ratio-btn" (click)="workspace.clearStyleReference()">
+                Remove
+              </button>
+            } @else {
+              <span class="style-ref-bar__text">Add a reference ad photo to match its lighting and mood.</span>
+              <label class="ratio-btn style-ref-bar__pick">
+                Choose Reference Photo
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  (change)="onStyleRefPicked($event)"
+                />
+              </label>
+            }
+          </div>
+        }
+
+        <!-- Scene Suggestions -->
+        @if (mode() !== 'amazon_white_hero') {
+          <div class="preset-row" aria-label="Scene ideas">
+            <span class="preset-row__label">Scene Ideas:</span>
+            @for (p of workspace.activeScenePresets(); track p.label) {
+              <button
+                type="button"
+                class="preset-chip"
+                [class.is-active]="customPrompt() === p.prompt"
+                (click)="applyPreset(p)"
+              >
+                {{ p.label }}
+              </button>
+            }
+          </div>
+        }
+
+        @if (generating() && workspace.studioProgress(); as prog) {
+          <div class="progress-strip" role="status">
+            <div class="progress-strip__row">
+              <span class="progress-strip__text">{{ prog.label }}</span>
+              <span class="font-mono progress-strip__pct">
+                {{ prog.percent }}% ({{ elapsedSeconds().toFixed(0) }}s)
+              </span>
+            </div>
+            <div class="progress-strip__track">
+              <div class="progress-strip__fill" [style.width.%]="prog.percent"></div>
+            </div>
+          </div>
+        }
+
+        <div class="prompt-row">
+          <input
+            type="text"
+            class="ss-input"
+            [ngModel]="customPrompt()"
+            (ngModelChange)="customPrompt.set($event)"
+            [placeholder]="
+              mode() === 'amazon_white_hero'
+                ? 'Optional note (e.g. soft shadow underneath)...'
+                : 'Describe the setting, surface, or lighting you want...'
+            "
+          />
+          <button
+            type="button"
+            class="ss-btn ss-btn--primary"
+            [disabled]="generating() || !workspace.sourceImageBase64()"
+            (click)="generate()"
+          >
+            {{ generating() ? 'Creating...' : 'Generate Photo' }}
+          </button>
+        </div>
+
+        <div class="footer-actions">
+          <button
+            type="button"
+            class="ss-btn ss-btn--sm"
+            [disabled]="!workspace.activeHeroImage()"
+            (click)="downloadComposite()"
+          >
+            Download PNG
+          </button>
+          <a routerLink="/listings" class="ss-btn ss-btn--primary ss-btn--sm">
+            Next: Review Listings ->
+          </a>
+          @if (exportStatus()) {
+            <span class="status-note">{{ exportStatus() }}</span>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Inspector: Ad Layout & Photo Check -->
+    <aside class="inspector-col">
+      <div class="ss-card inspector-card">
+        <div class="inspector-head">
+          <span class="inspector-title">Ad Layout &amp; Text</span>
+          @if (mode() === 'amazon_white_hero') {
+            <span class="ss-pill ss-pill--verified">Clean Photo</span>
+          } @else {
+            <button type="button" class="link-btn" (click)="fixDesign()">Reset</button>
+          }
+        </div>
+
+        @if (mode() === 'amazon_white_hero') {
+          <p class="inspector-hint">
+            Text overlays are disabled in White Background mode so your photo meets Amazon and
+            marketplace main-image standards.
+          </p>
+        } @else {
+          @let ov = workspace.creativeOverlay();
+          <div class="layer-group">
+            <span class="layer-label">Layout</span>
+            <div class="layout-grid">
+              @for (lm of layoutModes; track lm.id) {
+                <button
+                  type="button"
+                  class="seg-btn"
+                  [class.is-active]="ov.layout === lm.id"
+                  (click)="setLayout(lm.id)"
+                >
+                  {{ lm.label }}
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (ov.layout !== 'clean') {
+            <div class="layer-group">
+              <label class="toggle-row">
+                <span>Headline</span>
+                <input
+                  type="checkbox"
+                  [checked]="ov.showHeader"
+                  (change)="updateOverlay('showHeader', $any($event.target).checked)"
+                />
+              </label>
+              <input
+                type="text"
+                class="ss-input"
+                [ngModel]="ov.headerText"
+                (ngModelChange)="updateOverlay('headerText', $event)"
+                placeholder="Headline..."
+              />
+            </div>
+
+            <div class="layer-group">
+              <label class="toggle-row">
+                <span>Subtext</span>
+                <input
+                  type="checkbox"
+                  [checked]="ov.showSubtext"
+                  (change)="updateOverlay('showSubtext', $any($event.target).checked)"
+                />
+              </label>
+              <input
+                type="text"
+                class="ss-input"
+                [ngModel]="ov.subtext"
+                (ngModelChange)="updateOverlay('subtext', $event)"
+              />
+            </div>
+
+            <div class="layer-group">
+              <label class="toggle-row">
+                <span>Button Text</span>
+                <input
+                  type="checkbox"
+                  [checked]="ov.showCta"
+                  (change)="updateOverlay('showCta', $any($event.target).checked)"
+                />
+              </label>
+              <input
+                type="text"
+                class="ss-input"
+                [ngModel]="ov.ctaText"
+                (ngModelChange)="updateOverlay('ctaText', $event)"
+              />
+            </div>
+
+            <div class="layer-group">
+              <span class="layer-label">Font &amp; Accent Color</span>
+              <div class="font-row">
+                <button
+                  type="button"
+                  class="seg-btn"
+                  [class.is-active]="ov.fontFamily === 'Playfair Display'"
+                  (click)="updateOverlay('fontFamily', 'Playfair Display')"
+                >
+                  Playfair Display
+                </button>
+                <button
+                  type="button"
+                  class="seg-btn"
+                  [class.is-active]="ov.fontFamily === 'DM Sans'"
+                  (click)="updateOverlay('fontFamily', 'DM Sans')"
+                >
+                  DM Sans
+                </button>
+              </div>
+              <div class="swatch-row">
+                @for (sw of brand.swatches(); track sw.hex) {
+                  <button
+                    type="button"
+                    class="swatch-btn"
+                    [style.background]="sw.hex"
+                    [class.is-selected]="ov.accentColor === sw.hex"
+                    [attr.title]="sw.name"
+                    (click)="updateOverlay('accentColor', sw.hex)"
+                  ></button>
+                }
+              </div>
+            </div>
+
+            <div class="layer-group">
+              <label class="toggle-row">
+                <span>Show Brand Badge</span>
+                <input
+                  type="checkbox"
+                  [checked]="ov.showLogo"
+                  (change)="updateOverlay('showLogo', $any($event.target).checked)"
+                />
+              </label>
+            </div>
+          }
+        }
+      </div>
+
+      <!-- Clean Photo Check Card -->
+      @if (workspace.activeAsset(); as shot) {
+        <div class="ss-card inspector-card">
+          <div class="inspector-head">
+            <span class="inspector-title">Photo Check</span>
+            @if (shot.quality_score > 0) {
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="shot.quality_passed"
+                [class.ss-pill--review]="!shot.quality_passed"
+              >
+                {{ shot.quality_score }}/100 · {{ shot.quality_passed ? 'Ready' : 'Review' }}
+              </span>
+            } @else {
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="shot.overall_pass"
+                [class.ss-pill--accent]="!shot.overall_pass"
+              >
+                {{ shot.overall_pass ? 'Catalog Ready' : 'Editorial' }}
+              </span>
+            }
+          </div>
+
+          <div class="metrics-mini">
+            <div>
+              <span class="metrics-mini__label">Size</span>
+              <strong class="font-mono">{{ shot.width }}×{{ shot.height }}</strong>
+            </div>
+            <div>
+              <span class="metrics-mini__label">Framing</span>
+              <strong class="font-mono">{{ (shot.subject_fill_ratio * 100).toFixed(0) }}%</strong>
+            </div>
+            <div>
+              <span class="metrics-mini__label">Background</span>
+              <strong>{{ shot.white_bg_pass ? 'Pure White' : 'Scene' }}</strong>
+            </div>
+          </div>
+        </div>
+      }
+    </aside>
+  </div>
+</section>

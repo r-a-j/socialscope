@@ -1,0 +1,23 @@
+﻿{
+  "modelName": "mobilenet-v2-nsfwjs",
+  "version": "2.0.0",
+  "format": "ONNX",
+  "source": "Gant Laborde / Infinite Red MobileNetV2 NSFW",
+  "input": {
+    "name": "input_1",
+    "shape": [1, 224, 224, 3],
+    "colorFormat": "RGB_INTERLEAVED_NHWC",
+    "normalization": "0_TO_1"
+  },
+  "outputs": {
+    "name": "dense_3",
+    "classes": ["Drawing", "Hentai", "Neutral", "Porn", "Sexy"],
+    "flagThresholds": {
+      "porn": 0.40,
+      "hentai": 0.40,
+      "sexy": 0.70
+    }
+  },
+  "runtime": "onnxruntime-web",
+  "executionProvider": "wasm-simd"
+}

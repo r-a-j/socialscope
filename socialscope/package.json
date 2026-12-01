@@ -1,0 +1,45 @@
+{
+  "name": "socialscope",
+  "version": "2.0.0",
+  "private": true,
+  "author": "Raj Pawar",
+  "scripts": {
+    "ng": "ng",
+    "postinstall": "node scripts/sync-onnx-wasm.cjs",
+    "start": "ng serve --port 4200 --proxy-config proxy.conf.json",
+    "build": "ng build --configuration production",
+    "watch": "ng build --watch --configuration development",
+    "lint": "tsc --noEmit -p tsconfig.app.json"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
+    "@ionic/angular": "^9.0.13",
+    "@ngrx/signals": "^22.0.1",
+    "dexie": "^4.4.7",
+    "ionicons": "^8.1.1",
+    "js-sha256": "^1.1.0",
+    "onnxruntime-web": "^1.31.1",
+    "rxdb": "^17.6.0",
+    "rxjs": "~7.8.2",
+    "tslib": "^2.8.1",
+    "zone.js": "~0.16.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@capacitor/cli": "^8.6.2",
+    "sass": "^1.98.0",
+    "typescript": "~6.0.0"
+  }
+}

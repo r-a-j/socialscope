@@ -1,0 +1,237 @@
+<section class="brand">
+  <header class="brand__header">
+    <div>
+      <h1 class="brand__title">Brand &amp; Settings</h1>
+      <p class="brand__sub">
+        Set your brand name, colors, default currency, and photography style once so every product
+        photo and marketplace listing stays consistent.
+      </p>
+    </div>
+    <div class="brand__actions">
+      <button type="button" class="ss-btn ss-btn--sm" (click)="resetOfficialBrandBook()">
+        Reset Defaults
+      </button>
+      <button type="button" class="ss-btn ss-btn--primary" (click)="saveDna()">
+        Save Changes
+      </button>
+    </div>
+  </header>
+
+  @if (savedNotice(); as note) {
+    <div class="save-banner">{{ note }}</div>
+  }
+
+  @let dna = brand.dna();
+  <div class="brand__stack">
+    <div class="ss-card brand-card">
+      <h2 class="brand-card__title">Store Identity</h2>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="bName">Brand Name</label>
+          <input
+            id="bName"
+            type="text"
+            class="ss-input"
+            [ngModel]="dna.brand_name"
+            (ngModelChange)="updateField('brand_name', $event)"
+          />
+        </div>
+        <div class="field">
+          <label for="bTag">Tagline</label>
+          <input
+            id="bTag"
+            type="text"
+            class="ss-input"
+            [ngModel]="dna.tagline"
+            (ngModelChange)="updateField('tagline', $event)"
+          />
+        </div>
+        <div class="field">
+          <label for="bCurr">Default Currency</label>
+          <select
+            id="bCurr"
+            class="ss-select"
+            [ngModel]="dna.default_currency"
+            (ngModelChange)="updateField('default_currency', $event)"
+          >
+            <option value="EUR">EUR (€)</option>
+            <option value="USD">USD ($)</option>
+            <option value="GBP">GBP (£)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bGpsr">EU Seller Contact (GPSR)</label>
+          <input
+            id="bGpsr"
+            type="text"
+            class="ss-input"
+            [ngModel]="dna.gpsr_responsible_party"
+            (ngModelChange)="updateField('gpsr_responsible_party', $event)"
+            placeholder="Company Name, City, contact@domain.com"
+          />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="bLight">Default Photography Lighting Style</label>
+        <textarea
+          id="bLight"
+          class="ss-textarea"
+          [ngModel]="dna.lighting_style"
+          (ngModelChange)="updateField('lighting_style', $event)"
+        ></textarea>
+      </div>
+    </div>
+
+    <div class="ss-card brand-card">
+      <h2 class="brand-card__title">Brand Colors</h2>
+      <p class="diag-desc">Click any color swatch to customize your ad creative palette.</p>
+
+      <div class="palette-strip">
+        <label class="swatch-tile swatch-tile--editable" title="Edit dark background color">
+          <span class="swatch-tile__box" [style.background]="dna.canvas_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.canvas_color"
+              (ngModelChange)="updateField('canvas_color', $event)"
+              aria-label="Dark Canvas Color"
+            />
+          </span>
+          <span class="font-mono">{{ dna.canvas_color }}</span>
+          <span class="swatch-tile__name">Dark Canvas</span>
+        </label>
+
+        <label class="swatch-tile swatch-tile--editable" title="Edit light text color">
+          <span class="swatch-tile__box" [style.background]="dna.light_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.light_color"
+              (ngModelChange)="updateField('light_color', $event)"
+              aria-label="Light Ink Color"
+            />
+          </span>
+          <span class="font-mono">{{ dna.light_color }}</span>
+          <span class="swatch-tile__name">Light Text</span>
+        </label>
+
+        <label class="swatch-tile swatch-tile--editable" title="Edit primary accent color">
+          <span class="swatch-tile__box" [style.background]="dna.primary_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.primary_color"
+              (ngModelChange)="updateField('primary_color', $event)"
+              aria-label="Primary Accent Color"
+            />
+          </span>
+          <span class="font-mono">{{ dna.primary_color }}</span>
+          <span class="swatch-tile__name">Primary Accent</span>
+        </label>
+
+        <label class="swatch-tile swatch-tile--editable" title="Edit secondary accent color">
+          <span class="swatch-tile__box" [style.background]="dna.secondary_color">
+            <input
+              type="color"
+              class="swatch-tile__input"
+              [ngModel]="dna.secondary_color"
+              (ngModelChange)="updateField('secondary_color', $event)"
+              aria-label="Secondary Accent Color"
+            />
+          </span>
+          <span class="font-mono">{{ dna.secondary_color }}</span>
+          <span class="swatch-tile__name">Secondary Accent</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Collapsible Advanced Studio & Connection Settings (Hidden from Everyday Sellers by Default) -->
+    <details class="ss-card advanced-drawer">
+      <summary class="advanced-drawer__summary">
+        <span>Advanced Studio Settings &amp; System Status</span>
+        <span class="advanced-drawer__hint">Optional</span>
+      </summary>
+
+      <div class="advanced-drawer__body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="advEngine">Rendering Mode</label>
+            <select
+              id="advEngine"
+              class="ss-select"
+              [ngModel]="brand.studioEngine()"
+              (ngModelChange)="onEngineChange($event)"
+            >
+              <option value="auto">Automatic (Recommended)</option>
+              <option value="comfyui">Local Studio GPU</option>
+              <option value="gemini">Cloud Studio</option>
+              <option value="local_fallback">Basic White Framing</option>
+            </select>
+          </div>
+
+          <div class="field field--checkbox">
+            <label class="checkbox-label">
+              <input
+                type="checkbox"
+                [checked]="brand.autoQa()"
+                (change)="onAutoQaToggle($any($event.target).checked)"
+              />
+              <span>Automatically inspect and refine finished studio photos</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="status-header">
+          <span class="ss-eyebrow">Connected Services</span>
+          <button type="button" class="ss-btn ss-btn--sm" (click)="refreshHealth()">
+            Refresh
+          </button>
+        </div>
+
+        @if (workspace.health(); as h) {
+          <div class="engine-list">
+            <div class="engine-row">
+              <span>Product Library Storage</span>
+              <span class="ss-pill ss-pill--verified">
+                {{ workspace.savedProducts().length }}
+                {{ workspace.savedProducts().length === 1 ? 'Product' : 'Products' }} Saved
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>Local Studio GPU</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.comfyui_online"
+              >
+                {{ h.engines.comfyui_online ? 'Connected' : 'Offline' }}
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>Cloud Studio &amp; Listing Assistant</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.gemini_configured"
+                [class.ss-pill--review]="!h.engines.gemini_configured"
+              >
+                {{ h.engines.gemini_configured ? 'Connected' : 'Not Configured' }}
+              </span>
+            </div>
+            <div class="engine-row">
+              <span>Instagram Business</span>
+              <span
+                class="ss-pill"
+                [class.ss-pill--verified]="h.engines.instagram_graph_connected"
+              >
+                {{ h.engines.instagram_graph_connected ? 'Connected' : 'Sample Feed' }}
+              </span>
+            </div>
+          </div>
+        } @else {
+          <p class="diag-desc">Studio backend is currently unreachable.</p>
+        }
+      </div>
+    </details>
+  </div>
+</section>

@@ -1,0 +1,36 @@
+{
+  "_meta": {
+    "name": "Social Scope: Neural RMBG-2.0 Product Cutout & Amazon White Hero (8GB VRAM)",
+    "nodes_required": ["ComfyUI-RMBG", "ComfyUI Core"],
+    "placeholders": ["__PRODUCT_IMAGE__"]
+  },
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "__PRODUCT_IMAGE__"
+    }
+  },
+  "2": {
+    "class_type": "RMBG",
+    "inputs": {
+      "image": ["1", 0],
+      "model": "RMBG-2.0",
+      "sensitivity": 1.0,
+      "process_res": 1024,
+      "mask_blur": 0,
+      "mask_offset": 0,
+      "invert_output": false,
+      "refine_foreground": true,
+      "unload_model": true,
+      "background": "Alpha",
+      "background_color": "#FFFFFF"
+    }
+  },
+  "3": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["2", 0],
+      "filename_prefix": "socialscope_rmbg_cutout"
+    }
+  }
+}

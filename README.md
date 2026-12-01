@@ -1,70 +1,74 @@
-#### [Github Repo](https://github.com/r-a-j/socialscope)
+# Social Scope
 
-#### [Documentation](https://precious-jalebi-a6ee2b.netlify.app/)
+**Turn a single smartphone product photo into marketplace-ready studio images, ad cards, and validated listings for Amazon, Shopify, eBay, and Etsy.**
 
-### Objective
-**Social Scope** is designed to help influencers and small businesses easily transform their social media posts into detailed, structured, platform-compliant e-commerce product listings. By automating the extraction of product information from social media content, Social Scope reduces manual work, allowing users to create listings faster and with greater accuracy.
+[Walkthrough Video & Case Study on rajpawar.in](https://rajpawar.in/project-details/social-scope) · [Backend API (`socialscope-api/`)](socialscope-api/) · [Web & Mobile Client (`socialscope/`)](socialscope/) · [Tests (`17` passing)](socialscope-api/tests/)
 
----
+![Social Scope eBay Seller Workflow — Before & After](docs/portfolio/socialscope-showcase.webp)
 
-### Implementation
+## What It Solves
 
-**Step 1: Extracting Social Media Content**  
-- Uses **social media APIs** (e.g., Instagram Graph API) to pull data from posts, including captions, images, hashtags, and engagement metrics.
-- Basic **content moderation** filters inappropriate or irrelevant information, ensuring only useful content is processed.
+Listing a product across multiple online stores usually means cleaning up a phone photo in one tool, building ad graphics in another, and re-entering titles, SKUs, and required attributes separately for each channel. Social Scope combines that into one local-first workflow with automated image quality checks, hybrid local GPU / cloud routing, and strict schema validation before export.
 
-**Step 2: Analyzing Product Information**  
-- **NLP & BLIP captioning** to extract key details from captions, comments, and post images.
-- **Image recognition** identifies additional product attributes (color, size, logos), helping to fill in gaps where text may lack detail.
+## How It Works
 
-**Step 3: Data Validation and Fine-tuning**  
-- Validates data against existing product records for accuracy (e.g., checking brand names).
-- Allows **manual review and editing**, enabling users to correct any inaccuracies before finalizing the listing.
+```mermaid
+flowchart LR
+    A["Phone Photo + Short Note"] --> B["In-Browser ONNX Worker<br/>(MobileNetV2 Screening)"]
+    B --> C["Python FastAPI + Pydantic<br/>(File-Header & SSRF Checks)"]
+    C --> D["Image Pre-Processing<br/>(EXIF, Resize, Sharpen)"]
+    D --> E{"Hybrid Image Router"}
+    E -->|"Dev (Local 8 GB GPU)"| F["Headless ComfyUI<br/>(FLUX.1-Kontext GGUF)"]
+    E -->|"Prod (Cloud)"| G["Gemini Image API"]
+    F --> H["Automated Vision QA<br/>(Artifact Check + Auto-Retry)"]
+    G --> H
+    H --> I["4-Store Validators<br/>(Amazon, Shopify, eBay, Etsy)"]
+    I --> J["Local RxDB + CSV / JSON Export"]
+```
 
-**Step 4: Creating the Product Listing**  
-- Auto-generates a listing with a **structured title, description, images, pricing**, and other platform-specific details.
-- Ensures compliance with platform guidelines, including image and content standards.
+## Engineering & Reliability Highlights
 
-**Step 5: Integration with E-commerce Platforms**  
-- Supports **direct publishing** to e-commerce platforms or exports listings in compatible formats, streamlining the listing process.
+| Area | What Is Implemented | Key Source Files |
+| :--- | :--- | :--- |
+| **Failure Handling & Vision QA** | Pre-processes raw phone photos (EXIF orientation, resizing, sharpening), runs a follow-up vision quality check after generation, and automatically retries once if visual artifacts or framing defects appear. | [`image_preprocess.py`](socialscope-api/app/services/image_preprocess.py), [`image_compliance.py`](socialscope-api/app/services/image_compliance.py), [`gemini_service.py`](socialscope-api/app/services/gemini_service.py) |
+| **Input Safety & Security** | Screens uploads locally in a Web Worker using a MobileNetV2 ONNX classifier before leaving the browser, backed by server-side magic-byte file validation, SSRF protection, and HMAC-SHA256 webhook verification. | [`safety_guard.py`](socialscope-api/app/services/safety_guard.py), [`instagram_service.py`](socialscope-api/app/services/instagram_service.py) |
+| **Hybrid GPU / Cloud Routing** | Runs headless ComfyUI (`FLUX.1-Kontext-dev GGUF` with CPU-offloaded text encoder) on a local 8 GB GPU during development, switches cleanly to cloud Gemini rendering in production, and streams progress over Server-Sent Events (SSE). | [`comfyui_client.py`](socialscope-api/app/services/comfyui_client.py), [`api.py`](socialscope-api/app/routes/api.py), [`comfy-worker/`](comfy-worker/) |
+| **Deterministic Channel Validation** | Checks required attributes, title limits (e.g., eBay 80-char rules), and tag constraints (e.g., Etsy 13-tag / 20-char rules) across four marketplaces with suggested fixes before CSV/JSON export. | [`marketplaces/`](socialscope-api/app/services/marketplaces/), [`listing.py`](socialscope-api/app/models/listing.py) |
+| **Local-First State & Persistence** | Stores products, generated studio shots, ad layouts, and listing state in indexed local RxDB / Dexie tables so work persists across refreshes without requiring user accounts. | [`socialscope/src/`](socialscope/src/) |
+| **Automated Test Suite** | Verified `pytest` suite (`17` tests) covering API routes, four-channel marketplace validation rules, file-header / SSRF safety guards, and image compliance checks. | [`test_api.py`](socialscope-api/tests/test_api.py), [`test_marketplaces.py`](socialscope-api/tests/test_marketplaces.py), [`test_safety_and_compliance.py`](socialscope-api/tests/test_safety_and_compliance.py) |
 
-**Step 6: Advanced Analytics**  
-- Provides an **analytics dashboard** to track listing performance, engagement, and sales.
-- Insights based on e-commerce reviews, sales data, and social media feedback help users understand what resonates with customers.
+## Tech Stack
 
-**Step 7: Continuous AI Model Training**  
-- Keeps NLP and image recognition models up-to-date with **current social media trends** to ensure ongoing accuracy and relevance.
+- **Backend & AI Pipeline (`socialscope-api/`):** Python 3.13, FastAPI, Pydantic v2, `google-genai`, Pillow, Server-Sent Events (SSE), `pytest`
+- **Local / Cloud Image Workers (`comfy-worker/`):** Headless ComfyUI API (`FLUX.1-Kontext-dev GGUF`), Modal scale-to-zero GPU script, Gemini Image fallback
+- **Frontend & On-Device ML (`socialscope/`):** TypeScript, Angular 22, Ionic 9, Capacitor 8, NgRx SignalStore, RxDB 17 (Dexie / IndexedDB), `onnxruntime-web` (MobileNetV2 Web Worker)
 
----
+## Repository Structure
 
-### Applications
+```text
+.
+├── socialscope-api/         # Python 3.13 FastAPI backend, Vision QA, safety guards, 4-store validators, pytest suite
+├── socialscope/             # Angular/Ionic/Capacitor client, RxDB local storage, ONNX Web Worker
+├── comfy-worker/            # Local RTX GPU headless ComfyUI launcher & Modal GPU deployment script
+└── docs/portfolio/          # Before/after showcase asset used above
+```
 
-- **Influencers and Content Creators**: Quickly turn social media posts into e-commerce listings to monetize social presence.
-- **Small Businesses and Startups**: Expedite setting up an online store by repurposing social media content.
-- **Digital Marketing Agencies**: Streamline listing creation across multiple brands, saving time and reducing errors.
+## Local Development & Verification
 
----
+```powershell
+# 1. Start the FastAPI backend (port 8000)
+socialscope-api\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir socialscope-api --host 127.0.0.1 --port 8000
 
-### Final Result
+# 2. Start the Angular/Ionic frontend (port 4200, proxies /api -> 8000)
+pnpm run dev:ui
 
-Social Scope will offer a streamlined tool for converting social media content into ready-to-publish e-commerce listings. Users will be able to automatically pull information, validate it, and format it to meet e-commerce standards, freeing up time to focus on audience engagement rather than tedious listing creation.
+# 3. (Optional) Start local headless ComfyUI GPU worker (port 8188)
+pnpm run dev:comfy
 
----
-
-### Future Plans
-
-**1. More E-commerce Platform Support**  
-   Integrate with additional platforms like **Shopify, eBay, and Etsy**, giving users more publishing options.
-
-**2. Inventory Management and Fulfillment Integration**  
-   Add features for **inventory tracking** and connect with fulfillment providers for smoother order handling.
-
-Social Scope aims to be the go-to tool for social media-driven e-commerce, making online sales faster, more accurate, and more accessible.
-
---- 
-
-### Feedback and Suggestions
-
-We'd love to hear your feedback! Feel free to open an issue or reach out with suggestions for improvements.
-
----
+# 4. Run tests, lint, build, and security audits
+pnpm run test:api
+pnpm run lint
+pnpm run build
+pnpm run audit:ui
+pnpm run audit:api
+```

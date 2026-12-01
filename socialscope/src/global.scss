@@ -1,0 +1,175 @@
+@import "@ionic/angular/css/core.css";
+@import "@ionic/angular/css/normalize.css";
+@import "@ionic/angular/css/structure.css";
+@import "@ionic/angular/css/typography.css";
+@import "@ionic/angular/css/display.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--ss-canvas);
+  color: var(--ss-ink);
+  font-family: var(--ss-font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+app-root {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+ion-app {
+  background: var(--ss-canvas);
+  color: var(--ss-ink);
+  font-family: var(--ss-font-sans);
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--ss-font-display);
+  letter-spacing: -0.015em;
+}
+
+.font-mono {
+  font-family: var(--ss-font-mono);
+}
+
+/* Shared editorial surface & button primitives */
+.ss-card {
+  background: var(--ss-surface);
+  border: 1px solid var(--ss-border);
+  border-radius: 18px;
+  box-shadow: var(--ss-shadow);
+}
+
+.ss-eyebrow {
+  font-family: var(--ss-font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ss-ink-muted);
+}
+
+.ss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.72rem 1.25rem;
+  border-radius: 12px;
+  font-family: var(--ss-font-sans);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--ss-border-strong);
+  background: var(--ss-surface-elevated);
+  color: var(--ss-ink);
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--ss-surface-hover);
+    border-color: var(--ss-accent-border);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    background: var(--ss-accent);
+    border-color: var(--ss-accent);
+    color: #faf7f2;
+
+    &:hover:not(:disabled) {
+      background: var(--ss-accent-hover);
+      border-color: var(--ss-accent-hover);
+    }
+  }
+
+  &--sm {
+    padding: 0.46rem 0.85rem;
+    font-size: 0.79rem;
+    border-radius: 9px;
+  }
+}
+
+.ss-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  font-family: var(--ss-font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  border: 1px solid var(--ss-border);
+  background: var(--ss-surface-elevated);
+  color: var(--ss-ink-secondary);
+
+  &--verified {
+    color: var(--ss-verified);
+    background: var(--ss-verified-bg);
+    border-color: var(--ss-verified-border);
+  }
+
+  &--review {
+    color: var(--ss-review);
+    background: var(--ss-review-bg);
+    border-color: var(--ss-review-border);
+  }
+
+  &--missing {
+    color: var(--ss-missing);
+    background: var(--ss-missing-bg);
+    border-color: var(--ss-missing-border);
+  }
+
+  &--accent {
+    color: var(--ss-accent);
+    background: var(--ss-accent-soft);
+    border-color: var(--ss-accent-border);
+  }
+}
+
+.ss-input,
+.ss-textarea,
+.ss-select {
+  width: 100%;
+  background: var(--ss-surface-elevated);
+  color: var(--ss-ink);
+  border: 1px solid var(--ss-border);
+  border-radius: 11px;
+  padding: 0.68rem 0.88rem;
+  font-family: var(--ss-font-sans);
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+
+  &:focus {
+    border-color: var(--ss-accent);
+    box-shadow: 0 0 0 3px var(--ss-accent-soft);
+  }
+}
+
+.ss-textarea {
+  resize: vertical;
+  min-height: 86px;
+  line-height: 1.5;
+}

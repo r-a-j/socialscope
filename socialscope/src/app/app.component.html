@@ -1,0 +1,152 @@
+<ion-app>
+  <div class="shell">
+    <!-- Clean Sidebar Rail -->
+    <aside class="rail" aria-label="Main navigation">
+      <div class="rail__top">
+        <a routerLink="/products" class="brand-lockup" aria-label="Social Scope Home">
+          <img
+            src="assets/icon/icon.png"
+            alt="Social Scope icon"
+            class="brand-lockup__icon"
+          />
+          <div class="brand-lockup__text">
+            <span class="brand-lockup__name">Social <em>Scope</em></span>
+            <span class="brand-lockup__tag">{{ brand.dna().brand_name }}</span>
+          </div>
+        </a>
+
+        <nav class="rail__nav">
+          @for (item of navItems; track item.path) {
+            <a
+              [routerLink]="item.path"
+              routerLinkActive="is-active"
+              class="rail-link"
+            >
+              <span class="rail-link__dot" aria-hidden="true"></span>
+              <span>{{ item.label }}</span>
+              @if (item.path === '/products' && workspace.savedProducts().length > 0) {
+                <span class="rail-link__badge">{{ workspace.savedProducts().length }}</span>
+              }
+              @if (item.path === '/studio' && workspace.productAssets().length > 0) {
+                <span class="rail-link__badge">{{ workspace.productAssets().length }}</span>
+              }
+              @if (item.path === '/listings' && workspace.activeValidation(); as val) {
+                <span class="rail-link__badge">{{ val.ready_score_pct }}%</span>
+              }
+            </a>
+          }
+        </nav>
+      </div>
+
+      <div class="rail__bottom">
+        @if (workspace.activeProduct(); as active) {
+          <a routerLink="/studio" class="active-product-card" title="Currently open product">
+            @if (workspace.activeHeroImage(); as thumb) {
+              <img [src]="thumb" [alt]="active.title" class="active-product-card__img" />
+            }
+            <div class="active-product-card__copy">
+              <span class="active-product-card__eyebrow">Active Product</span>
+              <span class="active-product-card__title">{{ active.title }}</span>
+            </div>
+          </a>
+        }
+
+        <button type="button" class="theme-switch" (click)="brand.toggleTheme()">
+          <span>{{ brand.theme() === 'dark' ? 'Light Appearance' : 'Dark Appearance' }}</span>
+          <span class="theme-switch__swatch" aria-hidden="true"></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Viewport -->
+    <div class="stage">
+      <!-- Mobile Header -->
+      <header class="mobile-bar">
+        <a routerLink="/products" class="mobile-brand">
+          <img src="assets/icon/icon.png" alt="Social Scope" class="mobile-brand__icon" />
+          <span class="mobile-brand__name">Social <em>Scope</em></span>
+        </a>
+        <div class="mobile-bar__actions">
+          <button
+            type="button"
+            class="mobile-theme-btn"
+            (click)="brand.toggleTheme()"
+            [attr.aria-label]="'Toggle appearance'"
+          >
+            {{ brand.theme() === 'dark' ? 'Light' : 'Dark' }}
+          </button>
+        </div>
+      </header>
+
+      <!-- Active Product Context & Guided Stepper -->
+      @if (showContextBar() && workspace.activeProduct(); as prod) {
+        <div class="context-bar">
+          <div class="context-bar__product">
+            @if (workspace.activeHeroImage(); as thumb) {
+              <img [src]="thumb" [alt]="prod.title" class="context-bar__thumb" />
+            }
+            <div class="context-bar__meta">
+              <span class="context-bar__label">Working on</span>
+              @if (workspace.savedProducts().length > 1) {
+                <select
+                  class="context-bar__switcher"
+                  [value]="workspace.activeProductId() || ''"
+                  (change)="onQuickSwitchProduct($any($event.target).value)"
+                  aria-label="Switch active product"
+                >
+                  @for (p of workspace.savedProducts(); track p.id) {
+                    <option [value]="p.id" [selected]="p.id === workspace.activeProductId()">
+                      {{ p.title }}
+                    </option>
+                  }
+                </select>
+              } @else {
+                <strong class="context-bar__title">{{ prod.title }}</strong>
+              }
+            </div>
+          </div>
+
+          <nav class="stepper" aria-label="Product workflow steps">
+            <a routerLink="/products" class="stepper__step is-done">1. Products</a>
+            <span class="stepper__sep" aria-hidden="true">/</span>
+            <a
+              routerLink="/studio"
+              class="stepper__step"
+              [class.is-active]="currentPath().startsWith('/studio')"
+              [class.is-done]="workspace.productAssets().length > 0 && !currentPath().startsWith('/studio')"
+            >
+              2. Studio Photos
+            </a>
+            <span class="stepper__sep" aria-hidden="true">/</span>
+            <a
+              routerLink="/listings"
+              class="stepper__step"
+              [class.is-active]="currentPath().startsWith('/listings')"
+            >
+              3. Listings
+            </a>
+          </nav>
+        </div>
+      }
+
+      <div #scrollViewport class="stage__scroll">
+        <main class="stage__body">
+          <router-outlet></router-outlet>
+        </main>
+      </div>
+
+      <!-- Mobile Bottom Tab Bar -->
+      <nav class="mobile-tabs" aria-label="Mobile navigation">
+        @for (item of navItems; track item.path) {
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="is-active"
+            class="mobile-tab"
+          >
+            <span class="mobile-tab__label">{{ item.shortLabel }}</span>
+          </a>
+        }
+      </nav>
+    </div>
+  </div>
+</ion-app>

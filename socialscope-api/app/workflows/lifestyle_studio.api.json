@@ -1,0 +1,110 @@
+{
+  "_meta": {
+    "name": "Social Scope: Editorial Brand DNA Lifestyle Studio (8GB VRAM RealVisXL Lightning Masked Inpaint)",
+    "nodes_required": ["ComfyUI Core"],
+    "models_required": ["RealVisXL_V5.0_Lightning_fp16.safetensors"],
+    "placeholders": ["__CHECKPOINT__", "__PRODUCT_IMAGE__", "__POSITIVE_PROMPT__", "__NEGATIVE_PROMPT__", "__SEED__"]
+  },
+  "1": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "__CHECKPOINT__"
+    }
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "__PRODUCT_IMAGE__"
+    }
+  },
+  "3": {
+    "class_type": "GrowMask",
+    "inputs": {
+      "mask": ["2", 1],
+      "expand": 5,
+      "tapered_corners": true
+    }
+  },
+  "4": {
+    "class_type": "VAEEncode",
+    "inputs": {
+      "pixels": ["2", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "5": {
+    "class_type": "SetLatentNoiseMask",
+    "inputs": {
+      "samples": ["4", 0],
+      "mask": ["3", 0]
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["1", 1],
+      "text": "__POSITIVE_PROMPT__"
+    }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["1", 1],
+      "text": "__NEGATIVE_PROMPT__"
+    }
+  },
+  "8": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": ["1", 0],
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "latent_image": ["5", 0],
+      "seed": "__SEED__",
+      "steps": 8,
+      "cfg": 2.0,
+      "sampler_name": "dpmpp_sde",
+      "scheduler": "karras",
+      "denoise": 1.0
+    }
+  },
+  "9": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["8", 0],
+      "vae": ["1", 2]
+    }
+  },
+  "10": {
+    "class_type": "InvertMask",
+    "inputs": {
+      "mask": ["2", 1]
+    }
+  },
+  "11": {
+    "class_type": "GrowMask",
+    "inputs": {
+      "mask": ["10", 0],
+      "expand": -2,
+      "tapered_corners": true
+    }
+  },
+  "12": {
+    "class_type": "ImageCompositeMasked",
+    "inputs": {
+      "destination": ["9", 0],
+      "source": ["2", 0],
+      "x": 0,
+      "y": 0,
+      "resize_source": false,
+      "mask": ["11", 0]
+    }
+  },
+  "13": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["12", 0],
+      "filename_prefix": "socialscope_lifestyle"
+    }
+  }
+}

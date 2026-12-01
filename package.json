@@ -1,0 +1,33 @@
+{
+  "name": "socialscope-workspace",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Social Scope v2: Multi-Marketplace AI Catalog & Visual Ad Studio (Web, Android, Future iOS)",
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.22.3"
+  },
+  "scripts": {
+    "dev:api": "python socialscope-api/api/index.py",
+    "dev:ui": "pnpm --filter socialscope run start",
+    "dev:comfy": "powershell -ExecutionPolicy Bypass -File comfy-worker/start_local_comfyui.ps1",
+    "dev": "concurrently -n \"API,UI\" -c \"yellow,magenta\" \"pnpm run dev:api\" \"pnpm run dev:ui\" --kill-others",
+    "build": "pnpm --filter socialscope run build",
+    "lint": "pnpm --filter socialscope run lint",
+    "test:ui": "pnpm --filter socialscope run test",
+    "test:api": "socialscope-api\\.venv\\Scripts\\python.exe -m pytest socialscope-api/tests -v",
+    "audit:ui": "pnpm audit --audit-level=moderate",
+    "audit:api": "socialscope-api\\.venv\\Scripts\\pip-audit.exe -r socialscope-api/requirements.txt",
+    "android:sync": "pnpm --filter socialscope run build && pnpm --filter socialscope exec cap sync android",
+    "android:dev": "pnpm --filter socialscope exec ionic capacitor run android -l --external"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "glob": ">=14.0.2",
+      "minimatch": ">=11.0.1"
+    }
+  }
+}

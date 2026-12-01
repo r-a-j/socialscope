@@ -1,0 +1,228 @@
+<section class="wb">
+  <header class="wb__top">
+    <div>
+      <h1 class="wb__title">Marketplace Listings</h1>
+    </div>
+
+    <div class="mp-tabs" role="tablist" aria-label="Select marketplace">
+      @for (mp of marketplaces; track mp.id) {
+        <button
+          type="button"
+          role="tab"
+          class="mp-tab"
+          [class.is-active]="workspace.selectedMarketplace() === mp.id"
+          [attr.aria-selected]="workspace.selectedMarketplace() === mp.id"
+          (click)="selectMarketplace(mp.id)"
+        >
+          <span>{{ mp.label }}</span>
+          @if (getMarketplaceScore(mp.id); as score) {
+            <span class="mp-tab__score">{{ score }}%</span>
+          }
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (toastMsg(); as msg) {
+    <div class="wb-toast" role="status">{{ msg }}</div>
+  }
+
+  @if (workspace.activeValidation(); as val) {
+    <div class="wb__grid">
+      <!-- Left Sticky Readiness & Export Summary -->
+      <aside class="wb__sidebar">
+        <div class="ss-card summary-card">
+          @if (workspace.activeHeroImage(); as imgSrc) {
+            <img [src]="imgSrc" alt="Product main photo" class="summary-card__img" />
+          }
+
+          <div class="readiness-row">
+            <div>
+              <h2 class="summary-card__mp">{{ val.display_name }}</h2>
+            </div>
+            <div class="score-badge" [class.score-badge--pass]="val.missing_required_count === 0">
+              <span class="score-badge__num">{{ val.ready_score_pct }}%</span>
+              <span class="score-badge__lbl">Ready</span>
+            </div>
+          </div>
+
+          <div class="progress-track">
+            <div class="progress-fill" [style.width.%]="val.ready_score_pct"></div>
+          </div>
+
+          <div class="count-pills">
+            <span class="ss-pill ss-pill--verified">{{ val.verified_count }} Complete</span>
+            <span class="ss-pill ss-pill--review">{{ val.needs_review_count }} Review</span>
+            <span class="ss-pill ss-pill--missing">{{ val.missing_required_count }} Missing</span>
+          </div>
+
+          <div class="export-stack">
+            <button type="button" class="ss-btn ss-btn--primary" (click)="downloadCsv()">
+              Download {{ val.display_name }} CSV
+            </button>
+            <button type="button" class="ss-btn" (click)="exportAllMarketplacesBundle()">
+              Export All 4 Channels
+            </button>
+            <button type="button" class="ss-btn ss-btn--sm" (click)="copyApiJson()">
+              Copy Listing Data
+            </button>
+            <button
+              type="button"
+              class="ss-btn ss-btn--sm"
+              (click)="showPayload.set(!showPayload())"
+            >
+              {{ showPayload() ? 'Hide Raw Export Data' : 'View Raw Export Data' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="ss-card rules-card">
+          <span class="ss-eyebrow">{{ val.display_name }} Photo Checklist</span>
+          <ul class="rules-list">
+            @for (rule of val.image_requirements; track rule) {
+              <li>{{ rule }}</li>
+            }
+          </ul>
+          <a routerLink="/studio" class="ss-btn ss-btn--sm"><- Back to Studio</a>
+        </div>
+      </aside>
+
+      <!-- Right: Product Details Form -->
+      <div class="wb__main">
+        <div class="ss-card fields-card">
+          <div class="fields-head">
+            <div>
+              <h2 class="fields-title">
+                Product Details ({{ val.required_filled }}/{{ val.required_total }} required)
+              </h2>
+            </div>
+
+            <div class="fields-tools">
+              @if (saving()) {
+                <span class="ss-pill ss-pill--accent">Saving...</span>
+              }
+              <div class="filter-pills" role="group" aria-label="Filter fields">
+                <button
+                  type="button"
+                  class="filter-btn"
+                  [class.is-active]="fieldFilter() === 'all'"
+                  (click)="fieldFilter.set('all')"
+                >
+                  All ({{ val.fields.length }})
+                </button>
+                <button
+                  type="button"
+                  class="filter-btn"
+                  [class.is-active]="fieldFilter() === 'gaps'"
+                  (click)="fieldFilter.set('gaps')"
+                >
+                  Needs Attention ({{ val.missing_required_count + val.needs_review_count }})
+                </button>
+              </div>
+              @if (fillableGapCount() > 0) {
+                <button
+                  type="button"
+                  class="ss-btn ss-btn--primary ss-btn--sm"
+                  [disabled]="saving()"
+                  (click)="applyAllSuggestions()"
+                >
+                  Fill {{ fillableGapCount() }} Suggested
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="field-rows">
+            @for (field of visibleFields(); track field.key) {
+              <div
+                class="field-row"
+                [class.field-row--missing]="field.status === 'missing_required'"
+                [class.field-row--review]="field.status === 'needs_review'"
+              >
+                <div class="field-row__top">
+                  <div class="field-row__label-wrap">
+                    <label [for]="'f-' + field.key" class="field-row__label">
+                      {{ field.label }}
+                    </label>
+                    <span
+                      class="ss-pill"
+                      [class.ss-pill--verified]="field.status === 'verified'"
+                      [class.ss-pill--review]="field.status === 'needs_review'"
+                      [class.ss-pill--missing]="field.status === 'missing_required'"
+                    >
+                      @if (field.status === 'verified') {
+                        Complete
+                      } @else if (field.status === 'needs_review') {
+                        Review
+                      } @else {
+                        Required
+                      }
+                    </span>
+                  </div>
+                  <span class="field-row__rule">{{ field.marketplace_rule }}</span>
+                </div>
+
+                @if (field.key === 'bullet_points' || field.key === 'description') {
+                  <textarea
+                    [id]="'f-' + field.key"
+                    class="ss-textarea"
+                    [ngModel]="getDisplayValue(field)"
+                    (change)="applyFieldEdit(field.key, $any($event.target).value)"
+                  ></textarea>
+                } @else {
+                  <input
+                    type="text"
+                    [id]="'f-' + field.key"
+                    class="ss-input"
+                    [ngModel]="getDisplayValue(field)"
+                    (change)="applyFieldEdit(field.key, $any($event.target).value)"
+                    [placeholder]="'Enter ' + field.label.toLowerCase() + '...'"
+                  />
+                }
+
+                @if (field.suggestions.length) {
+                  <div class="suggestions">
+                    <span class="suggestions__label">Suggested:</span>
+                    @for (sug of field.suggestions; track sug.value) {
+                      <button
+                        type="button"
+                        class="sug-chip"
+                        [title]="sug.rationale"
+                        (click)="applySuggestion(field.key, sug.value)"
+                      >
+                        + {{ sug.value }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            } @empty {
+              <div class="all-clear">
+                <span class="ss-pill ss-pill--verified">All Details Complete</span>
+                <p>Your {{ val.display_name }} listing has every required detail filled and is ready to export.</p>
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (showPayload()) {
+          <div class="ss-card payload-card">
+            <span class="ss-eyebrow">{{ val.display_name }} JSON Export</span>
+            <pre class="code-box">{{ formattedPayload() }}</pre>
+            <span class="ss-eyebrow">CSV Row Preview</span>
+            <pre class="code-box code-box--sm">{{ val.csv_preview }}</pre>
+          </div>
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="ss-card empty-wb">
+      <h2 class="empty-wb__title">No product selected</h2>
+      <p class="empty-wb__sub">
+        Add a product or open one from your Products library to review and export its marketplace
+        listings.
+      </p>
+      <a routerLink="/products" class="ss-btn ss-btn--primary">Go to Products</a>
+    </div>
+  }
+</section>

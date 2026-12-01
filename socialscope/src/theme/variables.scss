@@ -1,0 +1,87 @@
+/* ==========================================================================
+   Social Scope Official Brand Book Design Tokens
+   Source: social_scope_brand_book_by_pomelli.pdf
+   Typography: Playfair Display (Display) + DM Sans (UI) + JetBrains Mono
+   Palette: #0F0E0D Obsidian | #1B1917 Basalt | #FAF7F2 Chalk | #D97757 Terracotta | #D8C3A5 Sandstone
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  --ss-canvas: #0f0e0d;
+  --ss-surface: #1b1917;
+  --ss-surface-elevated: #24211e;
+  --ss-surface-hover: #2c2824;
+  --ss-ink: #faf7f2;
+  --ss-ink-secondary: #cfc5b8;
+  --ss-ink-muted: #988d80;
+  --ss-accent: #d97757;
+  --ss-accent-hover: #e28668;
+  --ss-accent-soft: rgba(217, 119, 87, 0.14);
+  --ss-accent-border: rgba(217, 119, 87, 0.42);
+  --ss-sandstone: #d8c3a5;
+  --ss-sandstone-soft: rgba(216, 195, 165, 0.12);
+  --ss-border: rgba(216, 195, 165, 0.14);
+  --ss-border-strong: rgba(216, 195, 165, 0.28);
+  --ss-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+
+  /* Internal HITL semantic status tokens (kept restrained, never primary brand colors) */
+  --ss-verified: #4aa97d;
+  --ss-verified-bg: rgba(74, 169, 125, 0.14);
+  --ss-verified-border: rgba(74, 169, 125, 0.36);
+  --ss-review: #dfa046;
+  --ss-review-bg: rgba(223, 160, 70, 0.14);
+  --ss-review-border: rgba(223, 160, 70, 0.38);
+  --ss-missing: #e05b6d;
+  --ss-missing-bg: rgba(224, 91, 109, 0.14);
+  --ss-missing-border: rgba(224, 91, 109, 0.42);
+
+  --ss-font-display: "Playfair Display", Georgia, serif;
+  --ss-font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ss-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Ionic token mapping */
+  --ion-background-color: var(--ss-canvas);
+  --ion-text-color: var(--ss-ink);
+  --ion-color-primary: #d97757;
+  --ion-color-primary-contrast: #faf7f2;
+  --ion-tab-bar-background: rgba(15, 14, 13, 0.94);
+  --ion-tab-bar-border-color: var(--ss-border);
+  --ion-tab-bar-color: var(--ss-ink-muted);
+  --ion-tab-bar-color-selected: var(--ss-accent);
+  --ion-toolbar-background: rgba(15, 14, 13, 0.92);
+  --ion-toolbar-color: var(--ss-ink);
+}
+
+[data-theme="light"] {
+  --ss-canvas: #faf7f2;
+  --ss-surface: #ffffff;
+  --ss-surface-elevated: #f3ede4;
+  --ss-surface-hover: #ebe3d6;
+  --ss-ink: #0f0e0d;
+  --ss-ink-secondary: #4a433c;
+  --ss-ink-muted: #7c7166;
+  --ss-accent: #c96241;
+  --ss-accent-hover: #b65333;
+  --ss-accent-soft: rgba(201, 98, 65, 0.11);
+  --ss-accent-border: rgba(201, 98, 65, 0.38);
+  --ss-sandstone: #b59a74;
+  --ss-sandstone-soft: rgba(216, 195, 165, 0.25);
+  --ss-border: rgba(15, 14, 13, 0.1);
+  --ss-border-strong: rgba(15, 14, 13, 0.2);
+  --ss-shadow: 0 14px 36px rgba(15, 14, 13, 0.07);
+
+  --ss-verified: #2b7a56;
+  --ss-verified-bg: rgba(43, 122, 86, 0.1);
+  --ss-verified-border: rgba(43, 122, 86, 0.3);
+  --ss-review: #b87314;
+  --ss-review-bg: rgba(184, 115, 20, 0.1);
+  --ss-review-border: rgba(184, 115, 20, 0.32);
+  --ss-missing: #be2d45;
+  --ss-missing-bg: rgba(190, 45, 69, 0.1);
+  --ss-missing-border: rgba(190, 45, 69, 0.34);
+
+  --ion-background-color: var(--ss-canvas);
+  --ion-text-color: var(--ss-ink);
+  --ion-tab-bar-background: rgba(250, 247, 242, 0.94);
+  --ion-toolbar-background: rgba(250, 247, 242, 0.94);
+}
