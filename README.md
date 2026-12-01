@@ -1,45 +1,71 @@
-# Social Scope v2
+# Social Scope
 
-**Snap once. Sell everywhere.**
+**Turn a single smartphone product photo into marketplace-ready studio images, ad cards, and validated listings for Amazon, Shopify, eBay, and Etsy.**
+
+[Walkthrough Video & Case Study on rajpawar.in](https://rajpawar.in/project-details/social-scope) · [Backend API (`socialscope-api/`)](socialscope-api/) · [Web & Mobile Client (`socialscope/`)](socialscope/) · [Tests (`17` passing)](socialscope-api/tests/)
 
 ![Social Scope eBay Seller Workflow — Before & After](docs/portfolio/socialscope-showcase.webp)
 
-Social Scope v2 turns a casual smartphone product photo into a pure-white marketplace catalog hero, editorial campaign ad creatives, and publish-ready listings across **Amazon**, **Shopify**, **eBay**, and **Etsy**.
+## What It Solves
 
-## Highlights
+Listing a product across multiple online stores usually means cleaning up a phone photo in one tool, building ad graphics in another, and re-entering titles, SKUs, and required attributes separately for each channel. Social Scope combines that into one local-first workflow with automated image quality checks, hybrid local GPU / cloud routing, and strict schema validation before export.
 
-- **Local-First Product & Photo Library (`socialscopedb_v3`):** Relational RxDB 17 + Dexie IndexedDB collections (`products`, `studio_assets`, `settings`) store every product, generated studio shot, ad layout, and channel score per item with reload continuity.
-- **Pristine 3D Multimodal Studio:** Pre-processing (EXIF fix, Lanczos resize, gentle decal sharpening) + surgical FLUX.1-Kontext prompt compilation + native 18-step **FLUX.1-Kontext-dev GGUF** relighting on local 8 GB RTX GPUs (`DualCLIPLoader` T5-FP8 on CPU) + automated Vision QA with 1x self-healing retry.
-- **Zero-Downtime Hybrid Router:** Uses local RTX GPU in development (`$0`), auto-switches to cloud Gemini (`gemini-3.1-flash-image`) on Vercel production, and streams real-time progress via SSE.
-- **4-Marketplace Readiness & Export:** Real field validation for Amazon, Shopify, eBay (80-char titles & Item Specifics), and Etsy (13-tag / 20-char rules) with one-click suggested fills, seller CSV export, and 4-channel JSON bundles.
-- **Privacy-First Pre-Flight Safety:** Silent on-device MobileNetV2 ONNX screening in an isolated Web Worker before images upload.
+## How It Works
 
-## Architecture
+```mermaid
+flowchart LR
+    A["Phone Photo + Short Note"] --> B["In-Browser ONNX Worker<br/>(MobileNetV2 Screening)"]
+    B --> C["Python FastAPI + Pydantic<br/>(File-Header & SSRF Checks)"]
+    C --> D["Image Pre-Processing<br/>(EXIF, Resize, Sharpen)"]
+    D --> E{"Hybrid Image Router"}
+    E -->|"Dev (Local 8 GB GPU)"| F["Headless ComfyUI<br/>(FLUX.1-Kontext GGUF)"]
+    E -->|"Prod (Cloud)"| G["Gemini Image API"]
+    F --> H["Automated Vision QA<br/>(Artifact Check + Auto-Retry)"]
+    G --> H
+    H --> I["4-Store Validators<br/>(Amazon, Shopify, eBay, Etsy)"]
+    I --> J["Local RxDB + CSV / JSON Export"]
+```
 
-- **`socialscope/`** (Angular 22.3 + Ionic 9 + Capacitor 8.6 + NgRx SignalStore 22 + RxDB 17 + Dexie 4.4 + `onnxruntime-web 1.31`):
-  - Reactive local-first persistence (`products`, `studio_assets`, `settings`) and signal state management (`BrandStore`, `WorkspaceStore`).
-  - Guided 3-step seller flow (`1. Products -> 2. Studio Photos -> 3. Listings`) with a sticky product switcher bar and Brand & Settings page.
-  - Scoped Node 22 LTS runtime (`useNodeVersion: 22.23.5` in `pnpm-workspace.yaml`).
-- **`socialscope-api/`** (Vercel Python 3.13 FastAPI BFF):
-  - Multi-marketplace validators (`amazon`, `shopify`, `ebay`, `etsy`).
-  - Official `google-genai` SDK (`gemini-3.5-flash-lite` extraction, prompt compilation & Vision QA; `gemini-3.1-flash-image` cloud rendering).
-  - Headless ComfyUI API client with FLUX.1-Kontext-dev GGUF and `RMBG-2.0` + `RealVisXL` workflows.
-  - Official Meta Instagram Graph API Business sync with HMAC-SHA256 webhook verification.
-- **`comfy-worker/`**: Local RTX 3070 headless launcher (`start_local_comfyui.ps1`) and scale-to-zero Modal GPU deployment scripts.
+## Engineering & Reliability Highlights
 
-## Local Development
+| Area | What Is Implemented | Key Source Files |
+| :--- | :--- | :--- |
+| **Failure Handling & Vision QA** | Pre-processes raw phone photos (EXIF orientation, resizing, sharpening), runs a follow-up vision quality check after generation, and automatically retries once if visual artifacts or framing defects appear. | [`image_preprocess.py`](socialscope-api/app/services/image_preprocess.py), [`image_compliance.py`](socialscope-api/app/services/image_compliance.py), [`gemini_service.py`](socialscope-api/app/services/gemini_service.py) |
+| **Input Safety & Security** | Screens uploads locally in a Web Worker using a MobileNetV2 ONNX classifier before leaving the browser, backed by server-side magic-byte file validation, SSRF protection, and HMAC-SHA256 webhook verification. | [`safety_guard.py`](socialscope-api/app/services/safety_guard.py), [`instagram_service.py`](socialscope-api/app/services/instagram_service.py) |
+| **Hybrid GPU / Cloud Routing** | Runs headless ComfyUI (`FLUX.1-Kontext-dev GGUF` with CPU-offloaded text encoder) on a local 8 GB GPU during development, switches cleanly to cloud Gemini rendering in production, and streams progress over Server-Sent Events (SSE). | [`comfyui_client.py`](socialscope-api/app/services/comfyui_client.py), [`api.py`](socialscope-api/app/routes/api.py), [`comfy-worker/`](comfy-worker/) |
+| **Deterministic Channel Validation** | Checks required attributes, title limits (e.g., eBay 80-char rules), and tag constraints (e.g., Etsy 13-tag / 20-char rules) across four marketplaces with suggested fixes before CSV/JSON export. | [`marketplaces/`](socialscope-api/app/services/marketplaces/), [`listing.py`](socialscope-api/app/models/listing.py) |
+| **Local-First State & Persistence** | Stores products, generated studio shots, ad layouts, and listing state in indexed local RxDB / Dexie tables so work persists across refreshes without requiring user accounts. | [`socialscope/src/`](socialscope/src/) |
+| **Automated Test Suite** | Verified `pytest` suite (`17` tests) covering API routes, four-channel marketplace validation rules, file-header / SSRF safety guards, and image compliance checks. | [`test_api.py`](socialscope-api/tests/test_api.py), [`test_marketplaces.py`](socialscope-api/tests/test_marketplaces.py), [`test_safety_and_compliance.py`](socialscope-api/tests/test_safety_and_compliance.py) |
 
-```bash
-# 1. Start the FastAPI BFF (port 8000)
+## Tech Stack
+
+- **Backend & AI Pipeline (`socialscope-api/`):** Python 3.13, FastAPI, Pydantic v2, `google-genai`, Pillow, Server-Sent Events (SSE), `pytest`
+- **Local / Cloud Image Workers (`comfy-worker/`):** Headless ComfyUI API (`FLUX.1-Kontext-dev GGUF`), Modal scale-to-zero GPU script, Gemini Image fallback
+- **Frontend & On-Device ML (`socialscope/`):** TypeScript, Angular 22, Ionic 9, Capacitor 8, NgRx SignalStore, RxDB 17 (Dexie / IndexedDB), `onnxruntime-web` (MobileNetV2 Web Worker)
+
+## Repository Structure
+
+```text
+.
+├── socialscope-api/         # Python 3.13 FastAPI backend, Vision QA, safety guards, 4-store validators, pytest suite
+├── socialscope/             # Angular/Ionic/Capacitor client, RxDB local storage, ONNX Web Worker
+├── comfy-worker/            # Local RTX GPU headless ComfyUI launcher & Modal GPU deployment script
+└── docs/portfolio/          # Before/after showcase asset used above
+```
+
+## Local Development & Verification
+
+```powershell
+# 1. Start the FastAPI backend (port 8000)
 socialscope-api\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir socialscope-api --host 127.0.0.1 --port 8000
 
-# 2. Start the Angular/Ionic Studio UI (port 4200, proxies /api -> 8000)
+# 2. Start the Angular/Ionic frontend (port 4200, proxies /api -> 8000)
 pnpm run dev:ui
 
-# 3. (Optional) Start local RTX 3070 Headless ComfyUI GPU worker (port 8188)
+# 3. (Optional) Start local headless ComfyUI GPU worker (port 8188)
 pnpm run dev:comfy
 
-# 4. Run all verification & security audits
+# 4. Run tests, lint, build, and security audits
 pnpm run test:api
 pnpm run lint
 pnpm run build
